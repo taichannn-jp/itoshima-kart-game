@@ -1,0 +1,950 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>糸島トゥクトゥク カートグランプリ — 糸島一周レース</title>
+<script type="importmap">{"imports":{"three":"./three/build/three.module.js","three/addons/":"./three/examples/jsm/"}}</script>
+<style>
+  *,*::before,*::after{box-sizing:border-box}
+  html,body{margin:0;height:100%;overflow:hidden;background:#06050a;font-family:"Hiragino Kaku Gothic ProN","Hiragino Sans","Noto Sans JP",system-ui,sans-serif;color:#fff;user-select:none;-webkit-tap-highlight-color:transparent}
+  #game{position:fixed;inset:0;z-index:1}
+  .ov{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}
+
+  /* 画面フラッシュ演出 */
+  #cut-flash,#start-flash{position:fixed;inset:0;pointer-events:none;z-index:45;opacity:0;transition:opacity .12s ease-out}
+  #cut-flash{background:radial-gradient(circle at 50% 50%,rgba(255,255,255,0.7),rgba(255,230,180,0.3),transparent)}
+  #start-flash{background:#ffffff;z-index:50;transition:opacity .45s ease-out}
+
+  /* イカ墨スクリーンオーバーレイ */
+  #ink-overlay{
+    position:fixed;inset:0;pointer-events:none;z-index:27;
+    opacity:0;transition:opacity .35s ease;
+  }
+
+  /* コース外ビネットエフェクト */
+  #offcourse-overlay{
+    position:fixed;inset:0;pointer-events:none;z-index:26;
+    opacity:0;transition:opacity .15s ease-out;
+    box-shadow:inset 0 0 100px rgba(180,70,10,0.5), inset 0 0 40px rgba(220,100,20,0.3);
+  }
+
+  /* コース選択 UI */
+  .course-select-wrap{
+    position:fixed;left:50%;top:clamp(150px,24vh,215px);
+    transform:translateX(-50%);
+    width:min(920px,94vw);
+    text-align:center;
+    pointer-events:auto;
+    z-index:26;
+  }
+  .course-select-title{
+    font-size:clamp(11px,1.8vw,13px);font-weight:900;letter-spacing:.2em;
+    color:#ffd23f;text-shadow:0 2px 8px rgba(0,0,0,0.85);margin-bottom:8px;
+    display:flex;align-items:center;justify-content:center;gap:6px;
+  }
+  .course-cards{
+    display:grid;grid-template-columns:repeat(4,1fr);gap:clamp(6px,1.5vw,12px);
+  }
+  .course-card{
+    background:rgba(12,12,28,0.82);
+    border:2px solid rgba(255,255,255,0.22);
+    border-radius:14px;
+    padding:clamp(8px,1.6vh,14px) clamp(6px,1.2vw,12px);
+    cursor:pointer;
+    backdrop-filter:blur(10px);
+    box-shadow:0 4px 16px rgba(0,0,0,0.6);
+    transition:all .2s cubic-bezier(0.16,1,0.3,1);
+    display:flex;flex-direction:column;align-items:center;text-align:center;
+  }
+  .course-card:hover{
+    transform:translateY(-3px);
+    border-color:rgba(255,210,63,0.7);
+    background:rgba(26,20,50,0.9);
+    box-shadow:0 8px 24px rgba(255,210,63,0.35);
+  }
+  .course-card.active{
+    border-color:#ffd23f;
+    background:linear-gradient(135deg,rgba(255,210,63,0.28) 0%,rgba(255,77,79,0.22) 50%,rgba(30,20,60,0.92) 100%);
+    box-shadow:0 0 24px rgba(255,210,63,0.65),inset 0 0 12px rgba(255,210,63,0.25);
+    transform:scale(1.04);
+  }
+  .cc-badge{
+    font-size:clamp(9px,1.4vw,11px);font-weight:900;color:#fff;
+    padding:2px 8px;border-radius:999px;background:rgba(255,255,255,0.18);
+    margin-bottom:4px;letter-spacing:.05em;
+  }
+  .course-card.active .cc-badge{background:#ffd23f;color:#111}
+  .cc-name{font-size:clamp(12px,1.8vw,15px);font-weight:900;color:#fff;line-height:1.2;margin:2px 0}
+  .cc-info{font-size:clamp(10px,1.5vw,12px);color:#a5b4fc;font-weight:bold;font-family:monospace}
+  .course-card.active .cc-info{color:#ffe58f}
+  .course-summary{
+    margin-top:8px;font-size:clamp(11px,1.6vw,13px);color:#ffd23f;font-weight:700;
+    text-shadow:0 2px 6px rgba(0,0,0,0.9);
+    background:rgba(0,0,0,0.55);padding:4px 16px;border-radius:999px;
+    display:inline-block;border:1px solid rgba(255,210,63,0.35);
+  }
+
+  @media(max-width:720px){
+    .course-cards{grid-template-columns:repeat(2,1fr);gap:8px}
+    .course-select-wrap{top:clamp(120px,20vh,155px)}
+  }
+
+  /* ============================================================
+     スタイリッシュ・ローディング画面（実ロード進捗連動）
+     ============================================================ */
+  #loading{
+    z-index:40;
+    background:radial-gradient(ellipse at 50% 40%,#18152c 0%,#08070e 70%,#030206 100%);
+    padding:20px;
+    transition:opacity .65s ease,visibility .65s ease;
+  }
+  #loading.hide{opacity:0;visibility:hidden;pointer-events:none}
+  .load-emblem{
+    display:inline-flex;align-items:center;gap:8px;
+    padding:4px 14px;border-radius:999px;
+    background:rgba(255,210,63,0.12);border:1px solid rgba(255,210,63,0.4);
+    font-size:11px;font-weight:900;letter-spacing:.2em;color:#ffd23f;
+    margin-bottom:14px;text-transform:uppercase;
+  }
+  .load-title{
+    font-size:clamp(22px,4.5vw,36px);font-weight:900;font-style:italic;letter-spacing:.05em;
+    background:linear-gradient(180deg,#fff 20%,#ffe066 60%,#ff9900 100%);
+    -webkit-background-clip:text;-webkit-text-fill-color:transparent;
+    filter:drop-shadow(0 4px 12px rgba(255,153,0,0.4));
+    margin-bottom:6px;
+  }
+  .load-sub{font-size:clamp(12px,2vw,14px);color:rgba(255,255,255,0.7);letter-spacing:.1em;margin-bottom:28px}
+  
+  .load-bar-wrap{
+    width:min(420px,84vw);
+    background:rgba(255,255,255,0.06);
+    border:2px solid rgba(255,210,63,0.4);
+    border-radius:999px;
+    padding:3px;
+    box-shadow:0 0 20px rgba(255,160,0,0.25),inset 0 2px 4px rgba(0,0,0,0.8);
+    position:relative;
+    overflow:hidden;
+  }
+  #load-bar-fill{
+    height:14px;
+    width:5%;
+    border-radius:999px;
+    background:linear-gradient(90deg,#ff4d4f 0%,#ffa940 35%,#ffd23f 70%,#38bdf8 100%);
+    box-shadow:0 0 12px rgba(255,210,63,0.8);
+    transition:width .25s ease-out;
+    position:relative;
+  }
+  #load-bar-fill::after{
+    content:"";position:absolute;inset:0;
+    background:linear-gradient(90deg,transparent,rgba(255,255,255,0.8),transparent);
+    animation:bar-sheen 1.2s infinite linear;
+  }
+  @keyframes bar-sheen{0%{transform:translateX(-100%)}100%{transform:translateX(200%)}}
+  
+  .load-info{
+    display:flex;justify-content:space-between;align-items:center;
+    width:min(420px,84vw);margin-top:10px;
+    font-size:12px;font-weight:bold;color:rgba(255,255,255,0.85);
+  }
+  #load-percent{color:#ffd23f;font-family:monospace;font-size:14px}
+  #loadmsg{font-size:12px;color:#a5b4fc}
+
+  /* ============================================================
+     PV ＆ タイトル画面（マリオカート公式PV風）
+     ============================================================ */
+  #start{
+    z-index:20;display:flex;
+    cursor:pointer;
+    padding:0;
+    background:transparent;
+    pointer-events:auto;
+  }
+  
+  /* シネマスコープ・レターボックス帯 */
+  .letterbox-top,.letterbox-bottom{
+    position:fixed;left:0;right:0;z-index:22;
+    background:linear-gradient(180deg,rgba(0,0,0,0.92) 0%,rgba(5,5,12,0.85) 70%,rgba(10,10,20,0.3) 100%);
+    backdrop-filter:blur(6px);
+    display:flex;align-items:center;justify-content:space-between;
+    padding:0 clamp(14px,3vw,32px);
+    font-size:11px;font-weight:bold;letter-spacing:.12em;color:rgba(255,255,255,0.7);
+    pointer-events:none;
+  }
+  .letterbox-top{top:0;height:clamp(32px,5vh,44px);border-bottom:1px solid rgba(255,255,255,0.12)}
+  .letterbox-bottom{
+    bottom:0;height:clamp(30px,4.5vh,40px);
+    background:linear-gradient(0deg,rgba(0,0,0,0.94) 0%,rgba(5,5,12,0.85) 70%,rgba(10,10,20,0.3) 100%);
+    border-top:1px solid rgba(255,255,255,0.12);
+  }
+  .rec-badge{display:flex;align-items:center;gap:6px;color:#ff4d4f;font-weight:900}
+  .rec-dot{width:8px;height:8px;border-radius:50%;background:#ff4d4f;animation:rec-blink 1s infinite alternate}
+  @keyframes rec-blink{from{opacity:.3}to{opacity:1;box-shadow:0 0 8px #ff4d4f}}
+
+  /* 立体タイトルロゴ（マリオカート風・3Dグラデーション・押出縁取り・光沢） */
+  .title-logo-container{
+    position:fixed;left:50%;top:clamp(44px,7.5vh,72px);
+    transform:translateX(-50%);
+    text-align:center;
+    pointer-events:none;
+    width:94%;max-width:880px;
+  }
+  .logo-crest{
+    display:inline-flex;align-items:center;gap:6px;
+    font-size:clamp(11px,1.9vw,14px);font-weight:900;letter-spacing:.25em;
+    color:#ffe066;
+    padding:3px 16px;border-radius:999px;
+    background:linear-gradient(90deg,rgba(255,210,63,0.2),rgba(255,77,79,0.25),rgba(255,210,63,0.2));
+    border:1px solid rgba(255,210,63,0.5);
+    box-shadow:0 2px 10px rgba(0,0,0,0.6);
+    margin-bottom:4px;
+    text-shadow:0 1px 3px rgba(0,0,0,0.8);
+  }
+  .logo-3d{
+    display:flex;flex-direction:column;align-items:center;
+    transform:perspective(500px) rotateX(6deg) skewX(-7deg);
+    line-height:0.92;
+    margin:2px 0 6px;
+  }
+  .logo-row1{
+    font-size:clamp(32px,7.4vw,70px);
+    font-weight:900;
+    font-style:italic;
+    letter-spacing:.02em;
+    background:linear-gradient(180deg,#ffffff 0%,#fff5a6 20%,#ffb703 48%,#e63900 80%,#990000 100%);
+    -webkit-background-clip:text;
+    -webkit-text-fill-color:transparent;
+    filter:drop-shadow(0 2px 0 #ffffff)
+           drop-shadow(0 4px 0 #b33900)
+           drop-shadow(0 7px 0 #661e00)
+           drop-shadow(0 12px 18px rgba(0,0,0,0.9));
+  }
+  .logo-row2{
+    font-size:clamp(38px,8.8vw,84px);
+    font-weight:900;
+    font-style:italic;
+    letter-spacing:.04em;
+    background:linear-gradient(180deg,#ffffff 0%,#bbf2f6 22%,#38bdf8 46%,#0284c7 75%,#0369a1 100%);
+    -webkit-background-clip:text;
+    -webkit-text-fill-color:transparent;
+    filter:drop-shadow(0 2px 0 #ffffff)
+           drop-shadow(0 4px 0 #0369a1)
+           drop-shadow(0 7px 0 #0c4a6e)
+           drop-shadow(0 14px 22px rgba(0,0,0,0.92));
+    margin-top:-4px;
+  }
+  .logo-banner{
+    font-size:clamp(11px,1.8vw,14px);
+    font-weight:800;letter-spacing:.18em;
+    color:#e0f2fe;
+    text-shadow:0 2px 6px rgba(0,0,0,0.9);
+    background:rgba(0,0,0,0.5);
+    padding:3px 18px;border-radius:6px;
+    border:1px solid rgba(255,255,255,0.25);
+    display:inline-block;
+  }
+
+  /* マリオカート風 PRESS START 演出（アーケード風パルスボタン） */
+  .start-prompt-wrap{
+    position:fixed;left:50%;bottom:clamp(64px,11vh,110px);
+    transform:translateX(-50%);
+    text-align:center;
+    pointer-events:auto;
+    z-index:25;
+  }
+  .press-start-btn{
+    display:inline-flex;flex-direction:column;align-items:center;justify-content:center;
+    padding:clamp(10px,2vh,15px) clamp(24px,5vw,48px);
+    border-radius:999px;
+    background:linear-gradient(135deg,rgba(255,210,63,0.35) 0%,rgba(255,77,79,0.35) 50%,rgba(100,50,255,0.3) 100%);
+    border:2px solid #ffd23f;
+    box-shadow:0 0 25px rgba(255,210,63,0.6),inset 0 0 15px rgba(255,210,63,0.35);
+    animation:start-pulse 1.3s infinite ease-in-out;
+    cursor:pointer;
+    backdrop-filter:blur(8px);
+    transition:transform .15s ease,box-shadow .15s ease;
+  }
+  .press-start-btn:hover{
+    transform:scale(1.06);
+    box-shadow:0 0 35px rgba(255,210,63,0.9),0 0 60px rgba(255,100,50,0.6);
+  }
+  .press-start-btn:active{transform:scale(0.96)}
+  @keyframes start-pulse{
+    0%,100%{transform:scale(1.0);box-shadow:0 0 20px rgba(255,210,63,0.5)}
+    50%{transform:scale(1.04);box-shadow:0 0 36px rgba(255,210,63,0.9),0 0 60px rgba(255,100,50,0.5)}
+  }
+  .start-text-main{
+    font-size:clamp(18px,3.8vw,26px);
+    font-weight:900;
+    font-style:italic;
+    color:#ffffff;
+    letter-spacing:.06em;
+    text-shadow:0 2px 10px rgba(0,0,0,0.9),0 0 16px #ff9900;
+  }
+  .start-text-sub{
+    font-size:clamp(10px,1.8vw,12px);
+    font-weight:800;
+    letter-spacing:.15em;
+    color:#ffd23f;
+    margin-top:2px;
+    opacity:0.9;
+  }
+
+  /* PVテロップ演出（左下：名所カット＆キャッチコピー） */
+  #pv-telop{
+    position:fixed;
+    left:clamp(12px,2.5vw,28px);
+    bottom:clamp(44px,6.5vh,54px);
+    z-index:24;
+    pointer-events:none;
+    max-width:min(520px,76vw);
+    background:linear-gradient(90deg,rgba(8,10,22,0.92) 0%,rgba(16,20,42,0.8) 75%,transparent 100%);
+    backdrop-filter:blur(10px);
+    border-left:4px solid #ffd23f;
+    padding:8px 18px 8px 14px;
+    border-radius:0 12px 12px 0;
+    box-shadow:0 4px 20px rgba(0,0,0,0.6);
+    transition:opacity .3s ease,transform .3s ease;
+  }
+  #pv-telop.cut-anim{
+    animation:telop-in .4s cubic-bezier(0.16,1,0.3,1) forwards;
+  }
+  @keyframes telop-in{
+    0%{opacity:0;transform:translateX(-25px)}
+    100%{opacity:1;transform:translateX(0)}
+  }
+  .telop-cat{
+    font-size:clamp(10px,1.6vw,11px);
+    font-weight:900;
+    letter-spacing:.18em;
+    color:#38bdf8;
+    text-transform:uppercase;
+    display:flex;align-items:center;gap:6px;
+  }
+  .telop-title{
+    font-size:clamp(17px,3.2vw,24px);
+    font-weight:900;
+    color:#ffffff;
+    letter-spacing:.04em;
+    text-shadow:0 2px 8px rgba(0,0,0,0.85);
+    margin:2px 0;
+  }
+  .telop-desc{
+    font-size:clamp(11px,1.9vw,13px);
+    color:#ffd23f;
+    font-weight:700;
+    line-height:1.4;
+    text-shadow:0 1px 4px rgba(0,0,0,0.8);
+  }
+
+  /* ガイド表示ボタン（右下） */
+  #btn-guide-toggle{
+    position:fixed;right:clamp(12px,2.5vw,24px);bottom:clamp(44px,6.5vh,54px);
+    z-index:25;
+    background:rgba(15,15,30,0.82);
+    border:1px solid rgba(255,255,255,0.35);
+    border-radius:999px;
+    padding:8px 18px;
+    font-size:clamp(11px,1.8vw,13px);
+    font-weight:bold;
+    color:#fff;
+    cursor:pointer;
+    display:flex;align-items:center;gap:6px;
+    backdrop-filter:blur(8px);
+    box-shadow:0 4px 14px rgba(0,0,0,0.5);
+    transition:all .18s ease;
+  }
+  #btn-guide-toggle:hover{
+    background:rgba(255,210,63,0.25);
+    border-color:#ffd23f;
+    transform:translateY(-2px);
+  }
+
+  /* ============================================================
+     アイテム・操作説明モーダル（見たいときにいつでも確認可能）
+     ============================================================ */
+  #guide-modal{
+    display:none;position:fixed;inset:0;z-index:35;
+    background:rgba(6,5,12,0.82);backdrop-filter:blur(14px);
+    align-items:center;justify-content:center;padding:16px;
+  }
+  #guide-modal.open{display:flex}
+  .guide-card{
+    background:linear-gradient(135deg,rgba(25,20,45,0.95),rgba(12,10,24,0.98));
+    border:2px solid rgba(255,210,63,0.45);
+    border-radius:18px;
+    width:min(900px,94vw);max-height:86vh;
+    overflow-y:auto;-webkit-overflow-scrolling:touch;
+    padding:clamp(16px,3vw,26px);
+    box-shadow:0 8px 32px rgba(0,0,0,0.8);
+    position:relative;text-align:left;
+  }
+  .guide-header{
+    display:flex;justify-content:space-between;align-items:center;
+    border-bottom:1px solid rgba(255,255,255,0.15);
+    padding-bottom:12px;margin-bottom:14px;
+  }
+  .guide-header h2{margin:0;font-size:clamp(18px,3vw,24px);color:#ffd23f;display:flex;align-items:center;gap:8px}
+  .guide-close{
+    background:rgba(255,255,255,0.1);border:1px solid rgba(255,255,255,0.25);
+    border-radius:8px;color:#fff;padding:6px 14px;font-weight:bold;cursor:pointer;
+  }
+  .guide-close:hover{background:#ff4d4f;border-color:#ff4d4f}
+  
+  .items-grid{
+    display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));
+    gap:10px;margin-bottom:16px;
+  }
+  .guide-item{
+    background:rgba(0,0,0,0.45);border:1px solid rgba(255,255,255,0.15);
+    border-radius:12px;padding:10px 14px;font-size:12px;line-height:1.55;
+  }
+  .guide-item b{color:#ffd23f;display:flex;align-items:center;gap:6px;font-size:14px;margin-bottom:4px}
+  
+  .guide-controls{
+    background:rgba(0,0,0,0.55);border:1px solid rgba(255,210,63,0.25);
+    border-radius:12px;padding:12px 18px;font-size:13px;line-height:1.8;
+    margin-bottom:16px;
+  }
+  .guide-controls b{color:#38bdf8}
+  .guide-start-btn{
+    width:100%;padding:12px;border-radius:12px;
+    background:linear-gradient(90deg,#ff4d4f,#ffa940,#ffd23f);
+    color:#111;font-weight:900;font-size:16px;border:none;cursor:pointer;
+    box-shadow:0 4px 14px rgba(255,160,0,0.4);
+    text-align:center;
+  }
+  kbd{background:#fff;color:#111;border-radius:4px;padding:2px 7px;font-weight:bold;font-size:12px;box-shadow:0 2px 0 rgba(0,0,0,0.3);margin:0 2px}
+
+  /* ============================================================
+     BGM＆サウンド コントロール UI（タイトル・ポーズ）
+     ============================================================ */
+  /* タイトル画面サウンドコントロールバー */
+  .title-audio-bar{
+    position:fixed;
+    right:clamp(12px,2.5vw,28px);
+    top:clamp(44px,6.5vh,54px);
+    z-index:26;
+    display:flex;align-items:center;gap:8px;
+    background:rgba(12,12,28,0.85);
+    border:1px solid rgba(255,210,63,0.45);
+    padding:6px 14px;border-radius:999px;
+    backdrop-filter:blur(10px);
+    box-shadow:0 4px 16px rgba(0,0,0,0.6);
+    pointer-events:auto;
+  }
+  .audio-label{font-size:11px;font-weight:900;color:#ffd23f;letter-spacing:.05em;display:flex;align-items:center;gap:4px}
+  .audio-select{
+    background:rgba(255,255,255,0.1);
+    color:#fff;border:1px solid rgba(255,255,255,0.25);
+    border-radius:8px;padding:4px 10px;font-size:12px;font-weight:bold;
+    outline:none;cursor:pointer;
+  }
+  .audio-select option{background:#18152c;color:#fff}
+  .audio-icon-btn{
+    background:rgba(255,255,255,0.12);border:1px solid rgba(255,255,255,0.25);
+    border-radius:50%;width:30px;height:30px;display:flex;align-items:center;justify-content:center;
+    color:#fff;font-size:14px;cursor:pointer;transition:transform .15s ease,background .15s ease;
+  }
+  .audio-icon-btn:hover{background:rgba(255,210,63,0.3);transform:scale(1.08)}
+
+  /* ポーズモーダル（一時停止メニュー） */
+  #pause-modal{
+    display:none;position:fixed;inset:0;z-index:50;
+    background:rgba(6,5,14,0.85);backdrop-filter:blur(16px);
+    align-items:center;justify-content:center;padding:16px;
+  }
+  #pause-modal.open{display:flex}
+  .pause-card{
+    background:linear-gradient(135deg,rgba(26,20,46,0.96),rgba(14,10,28,0.98));
+    border:2px solid rgba(255,210,63,0.6);
+    border-radius:20px;
+    width:min(520px,92vw);
+    padding:clamp(18px,3vw,28px);
+    box-shadow:0 12px 40px rgba(0,0,0,0.85),0 0 30px rgba(255,210,63,0.25);
+    position:relative;text-align:left;
+  }
+  .pause-header{
+    display:flex;justify-content:space-between;align-items:center;
+    border-bottom:1px solid rgba(255,255,255,0.15);
+    padding-bottom:12px;margin-bottom:18px;
+  }
+  .pause-header h2{margin:0;font-size:clamp(20px,3.5vw,26px);color:#ffd23f;display:flex;align-items:center;gap:8px;font-style:italic}
+  .pause-body{display:flex;flex-direction:column;gap:14px}
+  .pause-section{background:rgba(0,0,0,0.4);border:1px solid rgba(255,255,255,0.12);border-radius:12px;padding:12px 16px}
+  .pause-label{font-size:12px;font-weight:900;color:#ffd23f;letter-spacing:.06em;margin-bottom:8px;display:block}
+  .pause-select{
+    width:100%;background:rgba(255,255,255,0.08);color:#fff;
+    border:1px solid rgba(255,255,255,0.25);border-radius:8px;
+    padding:8px 12px;font-size:13px;font-weight:bold;outline:none;cursor:pointer;
+  }
+  .pause-select option{background:#18152c;color:#fff}
+  .slider-row{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}
+  .vol-val{font-size:12px;font-weight:bold;color:#38bdf8;font-family:monospace}
+  .pause-slider{
+    width:100%;accent-color:#ffd23f;cursor:pointer;height:6px;
+    background:rgba(255,255,255,0.15);border-radius:4px;outline:none;
+  }
+  .pause-toggle-btn{
+    background:rgba(255,255,255,0.12);border:1px solid rgba(255,255,255,0.3);
+    border-radius:8px;color:#fff;padding:6px 14px;font-weight:bold;font-size:12px;cursor:pointer;
+    transition:all .15s ease;
+  }
+  .pause-toggle-btn:hover{background:rgba(255,210,63,0.3);border-color:#ffd23f}
+  .pause-toggle-btn.muted{background:rgba(255,77,79,0.3);border-color:#ff4d4f;color:#ff7875}
+  .pause-actions{display:flex;gap:10px;margin-top:8px}
+  .pause-btn{
+    flex:1;padding:12px;border-radius:12px;font-weight:900;font-size:14px;border:none;cursor:pointer;
+    transition:transform .12s ease,box-shadow .12s ease;text-align:center;
+  }
+  .resume-btn{
+    background:linear-gradient(90deg,#52c41a,#73d13d);color:#081b05;
+    box-shadow:0 4px 14px rgba(82,196,26,0.4);
+  }
+  .resume-btn:hover{transform:scale(1.02);box-shadow:0 6px 18px rgba(82,196,26,0.6)}
+  .restart-btn-sub{
+    background:rgba(255,255,255,0.12);border:1px solid rgba(255,255,255,0.25);color:#fff;
+  }
+  .restart-btn-sub:hover{background:rgba(255,77,79,0.3);border-color:#ff4d4f}
+
+  /* HUD コントロールボタン群 */
+  #hud-top-ctrls{
+    position:fixed;right:clamp(96px,12.5vw,128px);top:clamp(12px,2vh,20px);
+    display:flex;align-items:center;gap:8px;pointer-events:auto;z-index:29;
+  }
+  .hud-icon-btn{
+    background:rgba(12,12,24,0.78);
+    border:1px solid rgba(255,255,255,0.25);
+    border-radius:999px;
+    padding:6px 12px;
+    font-size:12px;font-weight:bold;color:#fff;
+    cursor:pointer;backdrop-filter:blur(6px);
+    box-shadow:0 2px 10px rgba(0,0,0,0.5);
+    display:flex;align-items:center;gap:4px;
+    transition:all .15s ease;
+  }
+  .hud-icon-btn:hover{
+    background:rgba(255,210,63,0.25);
+    border-color:#ffd23f;
+    transform:translateY(-1px);
+  }
+
+  /* ============================================================
+     HUD レイアウト（ゲーム中）
+     ============================================================ */
+  #hud{
+    display:none;
+    position:fixed;
+    inset:0;
+    pointer-events:none;
+    z-index:28;
+  }
+  #hud>*{
+    position:fixed;
+    z-index:28;
+  }
+  
+  /* 順位表示（左上特大バッジ） */
+  #rank-badge{left:clamp(12px,2vw,24px);top:clamp(12px,2vh,20px);display:flex;align-items:baseline;text-shadow:0 4px 14px rgba(0,0,0,.85);z-index:28}
+  #rank-num{font-size:clamp(50px,7.5vw,84px);font-weight:900;font-style:italic;line-height:1;background:linear-gradient(#fff,#ffd23f,#fa8c16);-webkit-background-clip:text;-webkit-text-fill-color:transparent;filter:drop-shadow(0 4px 8px rgba(0,0,0,.6))}
+  #rank-suf{font-size:clamp(22px,3.2vw,34px);font-weight:bold;margin-left:4px;color:#ffd23f}
+  #rank-total{font-size:clamp(16px,2.2vw,20px);color:rgba(255,255,255,.7);margin-left:8px;font-weight:bold}
+
+  /* 上部中央：ラップ・タイマー */
+  #top-bar{left:50%;top:clamp(10px,1.8vh,16px);transform:translateX(-50%);text-align:center;background:rgba(12,12,24,.75);border-radius:14px;padding:6px 20px;backdrop-filter:blur(8px);border:1px solid rgba(255,255,255,.2);display:flex;gap:clamp(14px,3vw,24px);align-items:center;z-index:28}
+  #lap-box{font-size:clamp(18px,2.8vw,24px);font-weight:900;color:#ffd23f;letter-spacing:.05em}
+  #time{font-size:clamp(20px,3.2vw,28px);font-weight:bold;font-variant-numeric:tabular-nums;color:#fff}
+
+  /* アイテムスロット（右上） */
+  #item-slot-wrap{right:clamp(12px,2vw,24px);top:clamp(12px,2vh,20px);display:flex;flex-direction:column;align-items:center;z-index:28}
+  #item-slot{width:clamp(68px,9vw,88px);height:clamp(68px,9vw,88px);border-radius:16px;background:rgba(16,16,30,.8);border:3px solid #ffd23f;box-shadow:0 4px 18px rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center;position:relative;overflow:hidden;backdrop-filter:blur(6px)}
+  #item-icon{width:82%;height:82%;object-fit:contain;transition:transform .2s}
+  #item-slot.rolling #item-icon{animation:spin-item .12s infinite linear}
+  @keyframes spin-item{0%{transform:scale(0.8) rotate(0deg)}100%{transform:scale(1.1) rotate(360deg)}}
+  #item-key{margin-top:6px;font-size:11px;font-weight:bold;color:#fff;background:rgba(0,0,0,.6);padding:2px 8px;border-radius:6px;border:1px solid rgba(255,255,255,.3)}
+
+  /* ミニマップ（右下寄り） */
+  #minimap-wrap{right:clamp(12px,2vw,20px);bottom:clamp(110px,16vh,140px);text-align:center;z-index:28}
+  #minimap{border:2px solid rgba(255,255,255,.85);border-radius:12px;width:clamp(140px,18vw,190px);height:clamp(140px,18vw,190px);box-shadow:0 4px 16px rgba(0,0,0,.6);background:rgba(0,0,0,.35)}
+
+  /* スピードメーター（右下） */
+  #spdwrap{right:clamp(10px,1.5vw,16px);bottom:clamp(6px,1vh,12px);z-index:28}
+  #spd{width:clamp(160px,22vw,220px);height:auto}
+
+  /* 画面中央アナウンス（カウントダウン・警告） */
+  #center-msg{position:fixed;left:50%;top:40%;transform:translate(-50%,-50%);font-size:clamp(52px,12vw,115px);font-weight:900;font-style:italic;text-shadow:0 6px 28px rgba(0,0,0,.9);pointer-events:none;z-index:28;letter-spacing:.05em}
+  .cd-3{color:#ff4d4f;animation:pop-msg .8s forwards}
+  .cd-2{color:#ffa940;animation:pop-msg .8s forwards}
+  .cd-1{color:#ffec3d;animation:pop-msg .8s forwards}
+  .cd-go{color:#52c41a;animation:pop-msg 1.2s forwards}
+  @keyframes pop-msg{0%{transform:scale(0.3);opacity:0}50%{transform:scale(1.18);opacity:1}100%{transform:scale(1.0);opacity:0.95}}
+
+  /* 逆走警告 */
+  #wrong-way{display:none;position:fixed;left:50%;top:24%;transform:translate(-50%,-50%);background:rgba(220,20,40,.88);color:#fff;font-size:clamp(20px,4.5vw,32px);font-weight:900;padding:8px 24px;border-radius:12px;border:3px solid #fff;box-shadow:0 0 24px #f00;animation:ww-blink .5s infinite alternate;letter-spacing:.08em;z-index:28}
+  @keyframes ww-blink{from{opacity:.4;transform:translate(-50%,-50%) scale(0.95)}to{opacity:1;transform:translate(-50%,-50%) scale(1.04)}}
+
+  /* 操作ヘルプ・パフォーマンス */
+  #help{left:clamp(10px,1.8vw,14px);bottom:clamp(10px,1.5vh,14px);font-size:11px;line-height:1.7;background:rgba(0,0,0,.55);padding:6px 12px;border-radius:10px;border:1px solid rgba(255,255,255,.15);z-index:28}
+  #perf{left:14px;top:10px;font-size:12px;opacity:.8;background:rgba(0,0,0,.5);padding:3px 8px;border-radius:6px;display:none;z-index:5}
+
+  /* リザルト画面 */
+  #clear{display:none;z-index:35;background:rgba(8,6,16,.9);backdrop-filter:blur(12px);flex-direction:column;align-items:center;justify-content:center;padding:20px}
+  #clear h1{font-size:clamp(32px,5vw,56px);margin:0 0 10px;color:#ffd23f;text-shadow:0 4px 20px rgba(0,0,0,.6)}
+  #result-table{background:rgba(0,0,0,.55);border-radius:14px;border:1px solid rgba(255,255,255,.2);padding:12px 20px;width:92%;max-width:580px;margin-bottom:16px}
+  .res-row{display:flex;align-items:center;justify-content:space-between;padding:8px 10px;border-bottom:1px solid rgba(255,255,255,.1);font-size:15px;font-weight:bold}
+  .res-row.player-row{background:rgba(255,210,63,.22);border-radius:8px;color:#ffd23f}
+  .res-rank{width:42px;font-size:20px;font-weight:900}
+  .res-name{flex:1;text-align:left;margin-left:10px}
+  .res-time{font-family:monospace;font-size:16px}
+  #clear .restart-btn{font-size:clamp(16px,2.8vw,22px);font-weight:bold;color:#ffd23f;animation:start-pulse 1.0s infinite alternate;margin-top:10px;cursor:pointer}
+
+  @media(max-width:640px){
+    #help{display:none}
+    .letterbox-top,.letterbox-bottom{font-size:9px;padding:0 10px}
+    #pv-telop{max-width:90vw}
+  }
+</style>
+</head>
+<body>
+<div id="game"></div>
+<div id="perf"></div>
+
+<!-- 画面フラッシュ演出 -->
+<div id="cut-flash"></div>
+<div id="start-flash"></div>
+
+<!-- ============================================================
+     ローディング画面（実ロード進捗連動・スタイリッシュ表示）
+     ============================================================ -->
+<div id="loading" class="ov">
+  <div class="load-emblem">★ ITOSHIMA GRAND PRIX ★</div>
+  <div class="load-title">糸島トゥクトゥク カートグランプリ</div>
+  <div class="load-sub">リアルスケール糸島一周 6.4km — コース読込中</div>
+  <div class="load-bar-wrap">
+    <div id="load-bar-fill"></div>
+  </div>
+  <div class="load-info">
+    <span id="loadmsg">糸島半島コースを生成中…</span>
+    <span id="load-percent">0%</span>
+  </div>
+</div>
+
+<!-- ============================================================
+     マリオカート風 PV ＆ タイトル画面
+     ============================================================ -->
+<div id="start" class="ov">
+  <!-- シネマスコープ・トップバー -->
+  <div class="letterbox-top">
+    <div class="rec-badge"><span class="rec-dot"></span>PROMO REEL • 60 FPS</div>
+    <div>ITOSHIMA GRAND PRIX CIRCUIT • TOTAL 6.4km</div>
+  </div>
+
+  <!-- 立体タイトルロゴ（マリオカート風3Dロゴ） -->
+  <div class="title-logo-container">
+    <div class="logo-crest">★ 糸島半島リアル 4大グランプリ ★ SELECT YOUR COURSE</div>
+    <div class="logo-3d">
+      <div class="logo-row1">糸島トゥクトゥク</div>
+      <div class="logo-row2">カートグランプリ</div>
+    </div>
+    <div class="logo-banner">DELUXE EDITION — 名物アイテム12種 ＆ 実在4コース本格激走！</div>
+  </div>
+
+  <!-- コース選択セレクター（全4コース） -->
+  <div class="course-select-wrap">
+    <div class="course-select-title">🏁 コース選択 / SELECT COURSE (← → キー または クリック)</div>
+    <div class="course-cards" id="course-cards">
+      <div class="course-card active" data-course="peninsula">
+        <div class="cc-badge">王道一周</div>
+        <div class="cc-name">1. 糸島半島一周GP</div>
+        <div class="cc-info">6.4km • 3周</div>
+      </div>
+      <div class="course-card" data-course="kyudai">
+        <div class="cc-badge">学研・元岡丘陵</div>
+        <div class="cc-name">2. 九大キャンパスGP</div>
+        <div class="cc-info">2.5km • 3周</div>
+      </div>
+      <div class="course-card" data-course="mountain">
+        <div class="cc-badge">急勾配峠道</div>
+        <div class="cc-name">3. 可也山・雷山 山岳GP</div>
+        <div class="cc-info">3.0km • 3周</div>
+      </div>
+      <div class="course-card" data-course="maebara">
+        <div class="cc-badge">市街地＆踏切</div>
+        <div class="cc-name">4. 前原スプリント</div>
+        <div class="cc-info">1.2km • 4周</div>
+      </div>
+    </div>
+    <div id="course-summary" class="course-summary">
+      二見ヶ浦から今津湾・前原・サンセットロードを巡る王道一周コース
+    </div>
+  </div>
+
+  <!-- マリオカート風 PRESS START ボタン -->
+  <div class="start-prompt-wrap">
+    <div id="press-start-btn" class="press-start-btn">
+      <div class="start-text-main">▶ タップ または キーを押してスタート ◀</div>
+      <div class="start-text-sub">PRESS SPACE / ENTER OR TAP SCREEN TO START</div>
+    </div>
+  </div>
+
+  <!-- PV テロップ演出（名所空撮フライスルー情報） -->
+  <div id="pv-telop">
+    <div id="telop-cat" class="telop-cat">★ SCENIC ITOSHIMA 01</div>
+    <div id="telop-title" class="telop-title">桜井二見ヶ浦 夫婦岩・白鳥居</div>
+    <div id="telop-desc" class="telop-desc">玄界灘の青い海と白い鳥居 — 糸島半島を、駆け抜けろ。</div>
+  </div>
+
+  <!-- タイトル画面 サウンド＆BGMセレクター -->
+  <div id="title-audio-bar" class="title-audio-bar">
+    <span class="audio-label">🎵 BGM:</span>
+    <select id="title-bgm-select" class="audio-select" aria-label="BGM選択">
+      <option value="seaside">Seaside Rush (王道レース)</option>
+      <option value="sunset">Sunset Chill (海辺のチル)</option>
+      <option value="yamakasa">Yamakasa Matsuri (山笠・祭り)</option>
+      <option value="cyber">Cyber Itoshima (サイバーテクノ)</option>
+    </select>
+    <button id="title-mute-btn" class="audio-icon-btn" type="button" title="ミュート切替 (M)">🔊</button>
+  </div>
+
+  <!-- アイテム＆操作ガイド ボタン -->
+  <button id="btn-guide-toggle" type="button">📋 アイテム＆操作ガイド</button>
+
+  <!-- シネマスコープ・ボトムバー -->
+  <div class="letterbox-bottom">
+    <div>二見ヶ浦 ➔ サンセットロード ➔ 白糸の滝 ➔ 前原商店街 ➔ JR筑肥線踏切 ➔ 九州大学伊都 ➔ 二見ヶ浦</div>
+    <div>PRESS ANY KEY</div>
+  </div>
+</div>
+
+<!-- ============================================================
+     アイテム＆操作ガイド モーダル（クリックで開閉）
+     ============================================================ -->
+<div id="guide-modal">
+  <div class="guide-card">
+    <div class="guide-header">
+      <h2>🏆 糸島カートグランプリ ガイド</h2>
+      <button id="guide-close" class="guide-close" type="button">✕ 閉じる</button>
+    </div>
+
+    <div style="font-size:13px;font-weight:bold;color:#ffd23f;margin-bottom:8px">▼ 糸島名物アイテム（全12種）</div>
+    <div class="items-grid">
+      <div class="guide-item">
+        <b>🥚 つまんでごらんの卵</b>
+        前方に放物線投擲！着地でニワトリが孵化しコース上を徘徊。接触したレーサーはスピン！
+      </div>
+      <div class="guide-item">
+        <b>🦪 糸島牡蠣の殻</b>
+        前方に直進高速投擲、または後方キー併用で背後に設置するスピン罠！
+      </div>
+      <div class="guide-item">
+        <b>🧂 またいちの塩（ダッシュ）</b>
+        製塩所「工房とったん」の名塩。爆発ダッシュでオフロードも失速なしで激走！
+      </div>
+      <div class="guide-item">
+        <b>🐟 糸島天然真鯛（無敵スター）</b>
+        漁獲量日本一の真鯛オーラ！7秒間完全無敵＆相手を体当たりで跳ね飛ばす！
+      </div>
+      <div class="guide-item">
+        <b>🥛 糸島物語の牛乳（巨大化）</b>
+        伊都物語の濃厚ミルクパワー！約8秒間巨大化し、ライバルを踏み潰し障害物を粉砕！
+      </div>
+      <div class="guide-item">
+        <b>🏮 前原の山笠（無敵神輿突進）</b>
+        前原山笠の熱気爆発！約6秒間、豪華な神輿でコースを自動超高速突進＆完全無敵！
+      </div>
+      <div class="guide-item">
+        <b>🍓 糸島あまおう（苺スリップ）</b>
+        路面に置くスリッパートラップ（バナナ相当）。踏んだマシンはツルッと激しくスピン！
+      </div>
+      <div class="guide-item">
+        <b>🦑 玄界灘のイカ（イカ墨視界妨害）</b>
+        ライバルへイカ墨を噴射！画面一面を真っ黒な墨で覆い、AIは視界不良でふらつき減速！
+      </div>
+      <div class="guide-item">
+        <b>🐷 糸島豚（突進タックル）</b>
+        約2秒間の猛烈な猪突猛進ダッシュ！接触したライバルを強烈に弾き飛ばしてスピンさせる！
+      </div>
+      <div class="guide-item">
+        <b>🔥 牡蠣小屋の炭火（火の粉エリア）</b>
+        路面に炭火を設置し火の粉ゾーンを展開。通過したマシンは熱さで3秒間エンジン減速！
+      </div>
+      <div class="guide-item">
+        <b>🪨 夫婦岩（ミニ障害物ブロック）</b>
+        二見ヶ浦の夫婦岩を路面に設置！激突したマシンを完全停止させる強固な壁（巨大化で粉砕可）！
+      </div>
+      <div class="guide-item">
+        <b>🥬 伊都菜彩 野菜（回復＆加速）</b>
+        新鮮野菜のビタミン回復！スピン・減速状態から即座に復帰し、さらに小ダッシュ加速！
+      </div>
+    </div>
+
+    <div style="font-size:13px;font-weight:bold;color:#38bdf8;margin:12px 0 8px">▼ 糸島4大グランプリコース</div>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:8px;margin-bottom:14px;font-size:12px">
+      <div style="background:rgba(0,0,0,0.45);padding:8px 12px;border-radius:10px;border-left:3px solid #ffd23f">
+        <b style="color:#ffd23f">1. 糸島半島一周GP (6.4km • 3周)</b><br>
+        二見ヶ浦から今津湾・前原・サンセットロードを巡る王道一周コース
+      </div>
+      <div style="background:rgba(0,0,0,0.45);padding:8px 12px;border-radius:10px;border-left:3px solid #38bdf8">
+        <b style="color:#38bdf8">2. 九大キャンパスGP (2.5km • 3周)</b><br>
+        九大学研都市駅前から椎木講堂・研究棟群・元岡丘陵の坂道を疾走
+      </div>
+      <div style="background:rgba(0,0,0,0.45);padding:8px 12px;border-radius:10px;border-left:3px solid #52c41a">
+        <b style="color:#52c41a">3. 可也山・雷山 山岳GP (3.0km • 3周)</b><br>
+        白糸の滝から雷山・可也山山麓のつづら折りと急勾配を攻める峠道
+      </div>
+      <div style="background:rgba(0,0,0,0.45);padding:8px 12px;border-radius:10px;border-left:3px solid #ff4d4f">
+        <b style="color:#ff4d4f">4. 前原スプリント (1.2km • 4周)</b><br>
+        前原駅前・商店街・JR踏切を周回する超過激なハイスピード市街地レース
+      </div>
+    </div>
+
+    <div class="guide-controls">
+      <b>【基本操作】</b><br>
+      <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> / 矢印キー：アクセル・ステアリング・バック<br>
+      <kbd>Space</kbd>：ドリフト（コーナリング中に踏み込んで火花ミニターボ発動！）<br>
+      <kbd>Shift</kbd> / <kbd>L</kbd>：アイテム使用（<kbd>S</kbd>＋使用で後方にトラップ設置）<br>
+      <kbd>C</kbd>：カメラ視点切替　<kbd>R</kbd>：コース復帰　<kbd>Esc</kbd> / <kbd>P</kbd>：ポーズメニュー（BGM変更・音量）　<kbd>M</kbd>：ミュート切替<br>
+      ⚠️ <b>JR筑肥線の踏切事故に注意！電車と衝突すると大クラッシュ！</b>
+    </div>
+
+    <button id="guide-modal-start" class="guide-start-btn" type="button">▶ このままレースを始める！ START RACE</button>
+  </div>
+</div>
+
+<!-- ============================================================
+     ポーズメニュー（一時停止・BGM選択・音量調整）
+     ============================================================ -->
+<div id="pause-modal">
+  <div class="pause-card">
+    <div class="pause-header">
+      <h2>⏸️ PAUSED / 一時停止</h2>
+      <button id="pause-close" class="guide-close" type="button">✕ 閉じる</button>
+    </div>
+
+    <div class="pause-body">
+      <div class="pause-section">
+        <label class="pause-label" for="pause-bgm-select">🎵 BGMトラック選択</label>
+        <select id="pause-bgm-select" class="pause-select">
+          <option value="seaside">Seaside Rush — 王道レース・ファンキーポップ</option>
+          <option value="sunset">Sunset Chill — サンセット・チルウェイヴ</option>
+          <option value="yamakasa">Yamakasa Matsuri — 糸島山笠・和風ロック</option>
+          <option value="cyber">Cyber Itoshima — 九大サイバーテクノ</option>
+        </select>
+      </div>
+
+      <div class="pause-section">
+        <div class="slider-row">
+          <span class="pause-label">🎵 BGM 音量</span>
+          <span id="bgm-vol-val" class="vol-val">55%</span>
+        </div>
+        <input type="range" id="bgm-volume" min="0" max="100" value="55" class="pause-slider">
+      </div>
+
+      <div class="pause-section">
+        <div class="slider-row">
+          <span class="pause-label">⚡ 効果音 (SE) 音量</span>
+          <span id="sfx-vol-val" class="vol-val">65%</span>
+        </div>
+        <input type="range" id="sfx-volume" min="0" max="100" value="65" class="pause-slider">
+      </div>
+
+      <div class="pause-section" style="display:flex;align-items:center;justify-content:space-between">
+        <span class="pause-label" style="margin-bottom:0">🔇 サウンドミュート</span>
+        <button id="pause-mute-btn" class="pause-toggle-btn" type="button">🔊 音声 ON</button>
+      </div>
+
+      <div class="pause-actions">
+        <button id="pause-resume-btn" class="pause-btn resume-btn" type="button">▶ レース再開 (RESUME)</button>
+        <button id="pause-restart-btn" class="pause-btn restart-btn-sub" type="button">🔄 最初からリトライ</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- イカ墨視界妨害スクリーンオーバーレイ -->
+<div id="ink-overlay">
+  <svg viewBox="0 0 800 600" width="100%" height="100%" preserveAspectRatio="none">
+    <path fill="#080808" opacity="0.92" d="M110,80 Q180,30 230,100 Q290,140 240,220 Q160,270 100,190 Q50,140 110,80 Z" />
+    <path fill="#0d0d0d" opacity="0.94" d="M610,90 Q720,50 750,150 Q760,250 680,270 Q590,270 570,180 Q560,110 610,90 Z" />
+    <path fill="#050505" opacity="0.96" d="M370,230 Q470,180 510,270 Q530,380 440,400 Q330,410 310,320 Q300,240 370,230 Z" />
+    <circle cx="140" cy="280" r="18" fill="#0a0a0a" opacity="0.88" />
+    <circle cx="280" cy="85" r="14" fill="#0a0a0a" opacity="0.88" />
+    <circle cx="570" cy="330" r="20" fill="#0a0a0a" opacity="0.88" />
+    <circle cx="690" cy="310" r="15" fill="#0a0a0a" opacity="0.88" />
+    <circle cx="270" cy="390" r="24" fill="#0a0a0a" opacity="0.88" />
+    <circle cx="500" cy="150" r="16" fill="#0a0a0a" opacity="0.88" />
+    <!-- 垂れるイカ墨の滴 -->
+    <path fill="#080808" opacity="0.9" d="M220,200 C220,240 216,290 216,330 C216,338 226,338 226,330 C226,290 230,240 230,200 Z" />
+    <path fill="#080808" opacity="0.9" d="M670,260 C670,300 664,360 664,400 C664,408 674,408 674,400 C674,360 680,300 680,260 Z" />
+    <path fill="#080808" opacity="0.9" d="M430,390 C430,430 426,490 426,530 C426,538 436,538 436,530 C436,490 440,430 440,390 Z" />
+  </svg>
+</div>
+
+<!-- コース外警告ビネットオーバーレイ -->
+<div id="offcourse-overlay"></div>
+
+<!-- ============================================================
+     HUD（レース中）
+     ============================================================ -->
+<div id="hud">
+  <!-- 順位 -->
+  <div id="rank-badge">
+    <div id="rank-num">1</div>
+    <div id="rank-suf">st</div>
+    <div id="rank-total">/ 6</div>
+  </div>
+
+  <!-- 上部ラップ・タイマー -->
+  <div id="top-bar">
+    <div id="lap-box">LAP <span id="cur-lap">1</span>/<span id="total-laps">3</span></div>
+    <div id="time">0:00.0</div>
+  </div>
+
+  <!-- HUD上部コントロール（一時停止・ミュート） -->
+  <div id="hud-top-ctrls">
+    <button id="hud-btn-pause" type="button" class="hud-icon-btn" title="一時停止メニュー (Esc / P)">⏸️ MENU</button>
+    <button id="hud-btn-mute" type="button" class="hud-icon-btn" title="ミュート切替 (M)">🔊</button>
+  </div>
+
+  <!-- アイテムスロット -->
+  <div id="item-slot-wrap">
+    <div id="item-slot">
+      <img id="item-icon" src="" style="display:none" alt="item">
+    </div>
+    <div id="item-key"><kbd>Shift</kbd> or <kbd>L</kbd> で使用</div>
+  </div>
+
+  <!-- 画面中央演出 -->
+  <div id="center-msg"></div>
+  <div id="wrong-way">⚠️ 逆走中！ WRONG WAY ⚠️</div>
+
+  <!-- ミニマップ -->
+  <div id="minimap-wrap">
+    <canvas id="minimap" width="190" height="190"></canvas>
+  </div>
+
+  <!-- スピードメーター -->
+  <div id="spdwrap">
+    <canvas id="spd" width="220" height="140"></canvas>
+  </div>
+
+  <!-- 操作ヘルプ -->
+  <div id="help">
+    視点: <span id="camname" style="color:#ffd23f;font-weight:bold">追従</span><br>
+    <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd>/矢印 運転　<kbd>Space</kbd> ドリフト（火花でミニターボ！）<br>
+    <kbd>Shift</kbd>/<kbd>L</kbd> アイテム　<kbd>Esc</kbd>/<kbd>P</kbd> ポーズ/BGM　<kbd>C</kbd> 視点　<kbd>R</kbd> 復帰　<kbd>M</kbd> サウンド
+  </div>
+</div>
+
+<!-- ============================================================
+     リザルト画面
+     ============================================================ -->
+<div id="clear" class="ov">
+  <h1 id="result-title">🏁 FINISH!</h1>
+  <div id="result-table"></div>
+  <div class="restart-btn">Enter キー または クリック で再挑戦</div>
+</div>
+
+<script type="module" src="./js/game.js"></script>
+</body>
+</html>
