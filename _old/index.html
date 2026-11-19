@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>糸島トゥクトゥク — サンセット・ドライブ</title>
+<script type="importmap">{"imports":{"three":"/three/build/three.module.js","three/addons/":"/three/examples/jsm/"}}</script>
+<style>
+  html,body{margin:0;height:100%;overflow:hidden;background:#2a1f2e;font-family:"Hiragino Sans","Noto Sans JP",system-ui,sans-serif;color:#fff;user-select:none}
+  #game{position:fixed;inset:0}
+  .ov{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}
+  #loading{background:linear-gradient(#ff9a5c,#7b3f6e);z-index:30;font-size:22px}
+  #start{display:none;z-index:20;background:radial-gradient(ellipse at 50% 80%,rgba(255,150,70,.55),rgba(30,20,50,.85));cursor:pointer}
+  #start h1{font-size:clamp(34px,6vw,64px);margin:0 0 6px;text-shadow:0 4px 18px rgba(0,0,0,.5);letter-spacing:.05em}
+  #start .sub{font-size:20px;opacity:.9;margin-bottom:26px}
+  #start .keys{background:rgba(0,0,0,.4);border-radius:12px;padding:14px 26px;line-height:1.9;font-size:16px}
+  #start .go{margin-top:26px;font-size:22px;animation:bl 1.2s infinite alternate}
+  @keyframes bl{from{opacity:.35}to{opacity:1}}
+  kbd{background:#fff;color:#222;border-radius:4px;padding:1px 7px;font-weight:bold;font-size:14px}
+  #hud{display:none;pointer-events:none}
+  #hud>*{position:fixed}
+  #spdwrap{right:18px;bottom:14px}
+  #minimap{right:18px;top:14px;border:3px solid rgba(255,255,255,.85);border-radius:10px;width:200px;height:200px;box-shadow:0 2px 10px rgba(0,0,0,.4)}
+  #top{left:50%;top:12px;transform:translateX(-50%);text-align:center;background:rgba(20,20,40,.55);border-radius:14px;padding:8px 22px;backdrop-filter:blur(4px)}
+  #top .row{display:flex;gap:26px;align-items:center;justify-content:center}
+  #time{font-size:30px;font-weight:bold;font-variant-numeric:tabular-nums}
+  #prog{font-size:22px}
+  #stamps{display:flex;gap:6px;margin-top:6px;justify-content:center}
+  .stamp{width:34px;height:34px;border-radius:50%;border:2px dashed rgba(255,255,255,.6);display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:bold;color:rgba(255,255,255,.6);background:rgba(0,0,0,.25)}
+  .stamp.got{background:var(--c);border:2px solid #fff;color:#222;transform:rotate(-8deg);box-shadow:0 0 12px var(--c)}
+  #navwrap{left:50%;top:128px;transform:translateX(-50%);text-align:center;text-shadow:0 2px 8px #000}
+  #arrow{width:0;height:0;margin:0 auto;border-left:20px solid transparent;border-right:20px solid transparent;border-bottom:48px solid #ffd23f;filter:drop-shadow(0 2px 4px rgba(0,0,0,.6));transition:opacity .3s}
+  #dist{font-size:28px;font-weight:bold}#tname{font-size:15px;opacity:.95}
+  #help{left:14px;bottom:14px;font-size:13px;line-height:1.7;background:rgba(0,0,0,.35);padding:8px 12px;border-radius:10px}
+  #camname{font-weight:bold;color:#ffd23f}
+  #perf{left:14px;top:10px;font-size:12px;opacity:.75;background:rgba(0,0,0,.4);padding:3px 8px;border-radius:6px;display:block;z-index:5}
+  #flash{position:fixed;inset:0;background:#fff;opacity:0;pointer-events:none;z-index:15}
+  #flash.go{animation:fl .9s ease-out}
+  @keyframes fl{0%{opacity:.95}100%{opacity:0}}
+  #card{position:fixed;left:50%;top:38%;transform:translate(-50%,-30px);opacity:0;pointer-events:none;z-index:16;background:rgba(255,250,235,.95);color:#2a2030;border-radius:16px;padding:18px 36px;text-align:center;border:4px solid #ff7aa8;box-shadow:0 10px 40px rgba(0,0,0,.45);transition:all .5s;max-width:80vw}
+  #card.show{opacity:1;transform:translate(-50%,0) rotate(-1.5deg)}
+  #card .ct{font-size:16px;color:#e0457b;font-weight:bold}#card .cn{font-size:32px;font-weight:bold;margin:4px 0}#card .cx{font-size:15px}
+  #clear{display:none;z-index:25;background:rgba(20,10,40,.8)}
+  #clear h1{font-size:46px;margin:0 0 10px}#clear .big{font-size:36px;font-weight:bold;color:#ffd23f}
+</style>
+</head>
+<body>
+<div id="game"></div>
+<div id="flash"></div><div id="card"></div>
+<div id="perf" style="display:block"></div>
+<div id="hud">
+  <canvas id="minimap" width="200" height="200"></canvas>
+  <div id="top"><div class="row"><div id="time">0:00.0</div><div id="prog">0 / 6</div></div><div id="stamps"></div></div>
+  <div id="navwrap"><div id="arrow"></div><div id="dist"></div><div id="tname"></div></div>
+  <div id="spdwrap"><canvas id="spd" width="220" height="140"></canvas></div>
+  <div id="help">視点: <span id="camname">追従</span><br><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd>/矢印 運転　<kbd>Space</kbd> ハンドブレーキ<br><kbd>C</kbd> カメラ　<kbd>R</kbd> コースへ復帰　<kbd>M</kbd> 音　<kbd>F</kbd> FPS表示</div>
+</div>
+<div id="start" class="ov">
+  <h1>🛺 糸島トゥクトゥク</h1>
+  <div class="sub">夕暮れの糸島を走って、6か所のスポットでスタンプを集めよう</div>
+  <div class="keys"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> / 矢印キー：運転　<kbd>Space</kbd>：ハンドブレーキ（ドリフト）<br><kbd>C</kbd>：カメラ切替　<kbd>R</kbd>：リスポーン　<kbd>M</kbd>：サウンド</div>
+  <div class="go">クリック または キーを押してスタート</div>
+</div>
+<div id="clear" class="ov"></div>
+<div id="loading" class="ov"><div>🛺 糸島トゥクトゥク</div><div id="loadmsg" style="margin-top:12px;font-size:16px">読み込み中…</div></div>
+<script type="module" src="/js/game.js"></script>
+</body>
+</html>
