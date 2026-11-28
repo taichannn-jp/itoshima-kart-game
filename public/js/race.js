@@ -63,11 +63,18 @@ export class RaceManager {
     this.activeTraps = [];       // 牡蠣殻・あまおう・炭火・夫婦岩
     this.particlePool = [];
     this.onRaceEndCallback = null;
+    this.onRaceEvent = null;
     this.isWrongWay = false;
     this.playerInkTimer = 0;     // イカ墨による視界妨害タイマー
     this.resultShown = false;
 
     this.loadCourse(courseId);
+  }
+
+  emitEvent(type, detail = null) {
+    if (typeof this.onRaceEvent === 'function') {
+      this.onRaceEvent(type, detail);
+    }
   }
 
   // 指定コースのロードとグリッド再配置
@@ -351,10 +358,12 @@ export class RaceManager {
       this.state = 'RACING';
       if (this.audio && this.audio.beepGo) this.audio.beepGo();
       // ロケットスタート判定（GOの瞬間にWキー/上キーを押していると加速ブースト）
-      if (keys.KeyW || keys.ArrowUp) {
+      const rocketStart = Boolean(keys.KeyW || keys.ArrowUp);
+      if (rocketStart) {
         this.player.boostTimer = 1.8;
         if (this.audio && this.audio.boost) this.audio.boost();
       }
+      this.emitEvent('race_start', { rocketStart });
     }
   }
 
@@ -396,6 +405,12 @@ export class RaceManager {
             r.vx = pushDirX * 22.0;
             r.vz = pushDirZ * 22.0;
             if (this.audio && this.audio.hit) this.audio.hit();
+            this.emitEvent('crash', {
+              targetId: r.id,
+              targetName: r.name,
+              targetIsPlayer: !r.isAI,
+              source: 'train',
+            });
             break;
           }
         }
@@ -995,6 +1010,16 @@ export class RaceManager {
 
             if (r === this.player) {
               if (this.audio && this.audio.lap) this.audio.lap(r.lap === this.totalLaps);
+              if (r.lap < this.totalLaps) {
+                this.emitEvent('lap_complete', {
+                  racerId: r.id,
+                  racerName: r.name,
+                  isPlayer: true,
+                  lap: r.lap,
+                  totalLaps: this.totalLaps,
+                  isFinalLap: r.lap === this.totalLaps - 1,
+                });
+              }
             }
 
             if (r.lap >= this.totalLaps) {
@@ -1003,6 +1028,13 @@ export class RaceManager {
               if (r === this.player) {
                 this.state = 'FINISHED';
                 if (this.audio && this.audio.cheer) this.audio.cheer();
+                this.emitEvent('race_finish', {
+                  racerId: r.id,
+                  racerName: r.name,
+                  isPlayer: true,
+                  rank: r.rank,
+                  finishTime: r.finishTime,
+                });
               }
             }
           }
@@ -1042,6 +1074,7 @@ export class RaceManager {
         r2.squashTimer = 2.4;
         r2.vx += nx * 18; r2.vz += nz * 18;
         if (this.audio && this.audio.hit) this.audio.hit();
+        this.emitEvent('item_hit', { attackerId: r1.id, attackerName: r1.name, attackerIsPlayer: !r1.isAI, targetId: r2.id, targetName: r2.name, targetIsPlayer: !r2.isAI, source: 'milk' });
         return;
       }
       if (r2.giantTimer > 0 && r1.giantTimer <= 0) {
@@ -1049,6 +1082,7 @@ export class RaceManager {
         r1.squashTimer = 2.4;
         r1.vx -= nx * 18; r1.vz -= nz * 18;
         if (this.audio && this.audio.hit) this.audio.hit();
+        this.emitEvent('item_hit', { attackerId: r2.id, attackerName: r2.name, attackerIsPlayer: !r2.isAI, targetId: r1.id, targetName: r1.name, targetIsPlayer: !r1.isAI, source: 'milk' });
         return;
       }
 
@@ -1057,12 +1091,14 @@ export class RaceManager {
         r2.spinTimer = 1.8;
         r2.vx += nx * 26; r2.vz += nz * 26;
         if (this.audio && this.audio.hit) this.audio.hit();
+        this.emitEvent('item_hit', { attackerId: r1.id, attackerName: r1.name, attackerIsPlayer: !r1.isAI, targetId: r2.id, targetName: r2.name, targetIsPlayer: !r2.isAI, source: 'yamakasa' });
         return;
       }
       if (r2.yamakasaTimer > 0 && r1.yamakasaTimer <= 0) {
         r1.spinTimer = 1.8;
         r1.vx -= nx * 26; r1.vz -= nz * 26;
         if (this.audio && this.audio.hit) this.audio.hit();
+        this.emitEvent('item_hit', { attackerId: r2.id, attackerName: r2.name, attackerIsPlayer: !r2.isAI, targetId: r1.id, targetName: r1.name, targetIsPlayer: !r1.isAI, source: 'yamakasa' });
         return;
       }
 
@@ -1071,12 +1107,14 @@ export class RaceManager {
         r2.spinTimer = 1.4;
         r2.vx += nx * 22; r2.vz += nz * 22;
         if (this.audio && this.audio.hit) this.audio.hit();
+        this.emitEvent('item_hit', { attackerId: r1.id, attackerName: r1.name, attackerIsPlayer: !r1.isAI, targetId: r2.id, targetName: r2.name, targetIsPlayer: !r2.isAI, source: 'pork' });
         return;
       }
       if (r2.porkTimer > 0 && r1.porkTimer <= 0) {
         r1.spinTimer = 1.4;
         r1.vx -= nx * 22; r1.vz -= nz * 22;
         if (this.audio && this.audio.hit) this.audio.hit();
+        this.emitEvent('item_hit', { attackerId: r2.id, attackerName: r2.name, attackerIsPlayer: !r2.isAI, targetId: r1.id, targetName: r1.name, targetIsPlayer: !r1.isAI, source: 'pork' });
         return;
       }
 
@@ -1085,12 +1123,14 @@ export class RaceManager {
         r2.spinTimer = 1.4;
         r2.vx += nx * 18; r2.vz += nz * 18;
         if (this.audio && this.audio.hit) this.audio.hit();
+        this.emitEvent('item_hit', { attackerId: r1.id, attackerName: r1.name, attackerIsPlayer: !r1.isAI, targetId: r2.id, targetName: r2.name, targetIsPlayer: !r2.isAI, source: 'bream' });
         return;
       }
       if (r2.invincibleTimer > 0 && r1.invincibleTimer <= 0) {
         r1.spinTimer = 1.4;
         r1.vx -= nx * 18; r1.vz -= nz * 18;
         if (this.audio && this.audio.hit) this.audio.hit();
+        this.emitEvent('item_hit', { attackerId: r2.id, attackerName: r2.name, attackerIsPlayer: !r2.isAI, targetId: r1.id, targetName: r1.name, targetIsPlayer: !r1.isAI, source: 'bream' });
         return;
       }
 
@@ -1177,6 +1217,14 @@ export class RaceManager {
     if (!r.item || r.itemRolling) return;
     const it = r.item;
     r.item = null;
+
+    this.emitEvent('item_use', {
+      racerId: r.id,
+      racerName: r.name,
+      isPlayer: !r.isAI,
+      item: it,
+      backwards: Boolean(isBackwards),
+    });
 
     const fx = Math.sin(r.h), fz = Math.cos(r.h);
 
@@ -1362,7 +1410,7 @@ export class RaceManager {
           if (r === p.owner && p.life > 4.7) continue; // 発射直後の自車誤爆防止
           const d = Math.hypot(r.x - p.x, r.z - p.z);
           if (d < 2.0) {
-            this.hitRacer(r);
+            this.hitRacer(r, 'oyster', p.owner);
             hit = true;
             break;
           }
@@ -1403,7 +1451,7 @@ export class RaceManager {
             ch.life = 0;
             if (this.audio && this.audio.cluck) this.audio.cluck();
           } else {
-            this.hitRacer(r);
+            this.hitRacer(r, 'egg', null);
             ch.life = 0; // 当たったら消滅
             if (this.audio && this.audio.cluck) this.audio.cluck();
           }
@@ -1430,7 +1478,7 @@ export class RaceManager {
             if (r.giantTimer > 0 || r.yamakasaTimer > 0) {
               tr.life = 0; // 巨大化・山笠中は破壊
             } else {
-              this.hitRacer(r);
+              this.hitRacer(r, 'oyster', tr.owner);
               tr.life = 0;
             }
             break;
@@ -1444,7 +1492,7 @@ export class RaceManager {
             if (r.giantTimer > 0 || r.yamakasaTimer > 0) {
               tr.life = 0; // 巨大化・山笠中は踏み潰して破壊
             } else {
-              this.hitRacer(r);
+              this.hitRacer(r, 'amaou', tr.owner);
               if (this.audio && this.audio.amaouSlip) this.audio.amaouSlip();
               tr.life = 0;
             }
@@ -1476,6 +1524,7 @@ export class RaceManager {
               break;
             } else {
               // 通常レーサーは強烈に衝突してストップ＆跳ね返り！
+              const wasMoving = Math.abs(r.speed) > 4.0;
               r.speed = 0;
               r.vx = -r.vx * 0.4;
               r.vz = -r.vz * 0.4;
@@ -1485,6 +1534,14 @@ export class RaceManager {
               r.x += nx * pen;
               r.z += nz * pen;
               if (this.audio && this.audio.rockThud) this.audio.rockThud();
+              if (wasMoving) {
+                this.emitEvent('crash', {
+                  targetId: r.id,
+                  targetName: r.name,
+                  targetIsPlayer: !r.isAI,
+                  source: 'meoto',
+                });
+              }
             }
           }
         }
@@ -1516,11 +1573,20 @@ export class RaceManager {
   }
 
   // 被弾スピン処理
-  hitRacer(r) {
+  hitRacer(r, source = 'item', attacker = null) {
     if (r.invincibleTimer > 0 || r.yamakasaTimer > 0 || r.giantTimer > 0) return; // 無敵・山笠・巨大化中はノーダメージ
     r.spinTimer = 1.3;
     r.speed *= 0.2;
     if (this.audio && this.audio.hit) this.audio.hit();
+    this.emitEvent('item_hit', {
+      targetId: r.id,
+      targetName: r.name,
+      targetIsPlayer: !r.isAI,
+      source,
+      attackerId: attacker?.id || null,
+      attackerName: attacker?.name || null,
+      attackerIsPlayer: attacker ? !attacker.isAI : false,
+    });
   }
 
   // 全員ゴール判定
