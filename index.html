@@ -3,8 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<link rel="icon" href="data:,">
 <title>糸島トゥクトゥク カートグランプリ — 糸島一周レース</title>
-<script type="importmap">{"imports":{"three":"./three/build/three.module.js","three/addons/":"./three/examples/jsm/"}}</script>
+<script type="importmap">{"imports":{"three":"/three/build/three.module.js","three/addons/":"/three/examples/jsm/"}}</script>
 <style>
   *,*::before,*::after{box-sizing:border-box}
   html,body{margin:0;height:100%;overflow:hidden;background:#06050a;font-family:"Hiragino Kaku Gothic ProN","Hiragino Sans","Noto Sans JP",system-ui,sans-serif;color:#fff;user-select:none;-webkit-tap-highlight-color:transparent}
@@ -463,6 +464,7 @@
     padding:clamp(18px,3vw,28px);
     box-shadow:0 12px 40px rgba(0,0,0,0.85),0 0 30px rgba(255,210,63,0.25);
     position:relative;text-align:left;
+    max-height:calc(100vh - 32px);overflow-y:auto;
   }
   .pause-header{
     display:flex;justify-content:space-between;align-items:center;
@@ -511,6 +513,13 @@
   #hud-top-ctrls{
     position:fixed;right:clamp(96px,12.5vw,128px);top:clamp(12px,2vh,20px);
     display:flex;align-items:center;gap:8px;pointer-events:auto;z-index:29;
+  }
+  #hud-btn-commentary{
+    position:fixed;
+    left:clamp(12px,2vw,24px);
+    top:clamp(84px,14vh,114px);
+    pointer-events:auto;
+    z-index:29;
   }
   .hud-icon-btn{
     background:rgba(12,12,24,0.78);
@@ -587,6 +596,125 @@
   #help{left:clamp(10px,1.8vw,14px);bottom:clamp(10px,1.5vh,14px);font-size:11px;line-height:1.7;background:rgba(0,0,0,.55);padding:6px 12px;border-radius:10px;border:1px solid rgba(255,255,255,.15);z-index:28}
   #perf{left:14px;top:10px;font-size:12px;opacity:.8;background:rgba(0,0,0,.5);padding:3px 8px;border-radius:6px;display:none;z-index:5}
 
+  /* ============================================================
+     AI実況オーバーレイ（糸島弁・テキストフィード＆接続状態表示）
+     ============================================================ */
+  #commentary-feed-wrap{
+    left:clamp(12px,2vw,24px);
+    bottom:clamp(88px,13vh,114px);
+    width:min(380px,44vw);
+    display:flex;
+    flex-direction:column;
+    gap:5px;
+    pointer-events:none;
+    z-index:28;
+  }
+  #commentary-feed-wrap.comm-hidden{display:none}
+  #commentary-header{
+    display:inline-flex;
+    align-items:center;
+    gap:8px;
+    align-self:flex-start;
+    background:rgba(10,12,24,0.78);
+    border:1px solid rgba(255,210,63,0.45);
+    border-radius:999px;
+    padding:3px 10px;
+    font-size:11px;
+    font-weight:900;
+    color:#ffd23f;
+    letter-spacing:.04em;
+    backdrop-filter:blur(6px);
+    box-shadow:0 2px 10px rgba(0,0,0,0.45);
+  }
+  .comm-status-pill{
+    display:inline-flex;
+    align-items:center;
+    gap:4px;
+    font-size:10px;
+    font-weight:800;
+    color:#d9e2ec;
+    padding-left:6px;
+    border-left:1px solid rgba(255,255,255,0.2);
+  }
+  .comm-dot{
+    width:7px;height:7px;border-radius:50%;
+    background:#94a3b8;
+    display:inline-block;
+    flex-shrink:0;
+  }
+  .comm-status-pill[data-status="connected"] .comm-dot{background:#52c41a;box-shadow:0 0 6px #52c41a}
+  .comm-status-pill[data-status="connecting"] .comm-dot{background:#ffd23f;animation:rec-blink .7s infinite alternate}
+  .comm-status-pill[data-status="disconnected"] .comm-dot,
+  .comm-status-pill[data-status="no_key"] .comm-dot{background:#fa8c16}
+  .comm-status-pill[data-status="limit_reached"] .comm-dot{background:#38bdf8}
+  #commentary-lines{
+    display:flex;
+    flex-direction:column;
+    gap:4px;
+  }
+  .comm-line{
+    background:linear-gradient(90deg,rgba(8,12,26,0.86) 0%,rgba(16,20,38,0.72) 100%);
+    border-left:3px solid #ffd23f;
+    border-radius:0 10px 10px 0;
+    padding:6px 11px;
+    font-size:clamp(12px,1.45vw,14px);
+    font-weight:700;
+    line-height:1.45;
+    color:#ffffff;
+    text-shadow:0 1px 4px rgba(0,0,0,0.9);
+    backdrop-filter:blur(6px);
+    box-shadow:0 3px 12px rgba(0,0,0,0.45);
+    transition:opacity .35s ease,transform .25s ease;
+    animation:comm-slide-in .28s cubic-bezier(0.16,1,0.3,1) forwards;
+    word-break:break-word;
+  }
+  .comm-line.ex-high{border-left-color:#ffa940;background:linear-gradient(90deg,rgba(28,16,10,0.88) 0%,rgba(20,18,36,0.75) 100%)}
+  .comm-line.ex-climax{border-left-color:#ff4d4f;background:linear-gradient(90deg,rgba(44,10,16,0.9) 0%,rgba(26,14,34,0.78) 100%);color:#fff7d6}
+  .comm-line.age-0{opacity:1}
+  .comm-line.age-1{opacity:.74;font-size:clamp(11px,1.35vw,13px)}
+  .comm-line.age-2{opacity:.48;font-size:clamp(11px,1.25vw,12px)}
+  .comm-line.age-3{opacity:.28;font-size:11px}
+  @keyframes comm-slide-in{
+    0%{opacity:0;transform:translateX(-14px)}
+    100%{transform:translateX(0)}
+  }
+
+  /* ポーズメニュー内 AI実況モード3択トグル */
+  .comm-mode-group{
+    display:grid;
+    grid-template-columns:repeat(3,1fr);
+    gap:6px;
+  }
+  .comm-mode-btn{
+    background:rgba(255,255,255,0.08);
+    border:1px solid rgba(255,255,255,0.24);
+    border-radius:8px;
+    color:#e2e8f0;
+    padding:7px 6px;
+    font-size:12px;
+    font-weight:800;
+    cursor:pointer;
+    transition:all .15s ease;
+    text-align:center;
+  }
+  .comm-mode-btn:hover{background:rgba(255,210,63,0.2);border-color:rgba(255,210,63,0.7)}
+  .comm-mode-btn.active{
+    background:linear-gradient(135deg,rgba(255,210,63,0.32),rgba(255,140,0,0.28));
+    border-color:#ffd23f;
+    color:#fff;
+    box-shadow:0 0 12px rgba(255,210,63,0.35);
+  }
+  .comm-status-sub{
+    margin-top:7px;
+    font-size:11px;
+    color:#a5b4fc;
+    display:flex;
+    align-items:center;
+    gap:6px;
+  }
+  .hud-icon-btn.comm-off{opacity:0.7;border-color:rgba(255,255,255,0.18)}
+  .hud-icon-btn.comm-voice{border-color:rgba(255,210,63,0.65);color:#ffe58f}
+
   /* リザルト画面 */
   #clear{display:none;z-index:35;background:rgba(8,6,16,.9);backdrop-filter:blur(12px);flex-direction:column;align-items:center;justify-content:center;padding:20px}
   #clear h1{font-size:clamp(32px,5vw,56px);margin:0 0 10px;color:#ffd23f;text-shadow:0 4px 20px rgba(0,0,0,.6)}
@@ -602,6 +730,10 @@
     #help{display:none}
     .letterbox-top,.letterbox-bottom{font-size:9px;padding:0 10px}
     #pv-telop{max-width:90vw}
+    #commentary-feed-wrap{bottom:12px;width:min(265px,62vw)}
+    .title-audio-bar{flex-wrap:wrap;max-width:92vw;justify-content:flex-end}
+    #hud-top-ctrls{gap:5px}
+    .hud-icon-btn{padding:5px 8px;font-size:11px}
   }
 </style>
 </head>
@@ -694,7 +826,7 @@
     <div id="telop-desc" class="telop-desc">玄界灘の青い海と白い鳥居 — 糸島半島を、駆け抜けろ。</div>
   </div>
 
-  <!-- タイトル画面 サウンド＆BGMセレクター -->
+  <!-- タイトル画面 サウンド＆BGM＆AI実況セレクター -->
   <div id="title-audio-bar" class="title-audio-bar">
     <span class="audio-label">🎵 BGM:</span>
     <select id="title-bgm-select" class="audio-select" aria-label="BGM選択">
@@ -702,6 +834,12 @@
       <option value="sunset">Sunset Chill (海辺のチル)</option>
       <option value="yamakasa">Yamakasa Matsuri (山笠・祭り)</option>
       <option value="cyber">Cyber Itoshima (サイバーテクノ)</option>
+    </select>
+    <span class="audio-label">🎙️ 実況:</span>
+    <select id="title-comm-select" class="audio-select" aria-label="AI実況モード選択">
+      <option value="text">テキストのみ</option>
+      <option value="voice">テキスト＋音声</option>
+      <option value="off">オフ</option>
     </select>
     <button id="title-mute-btn" class="audio-icon-btn" type="button" title="ミュート切替 (M)">🔊</button>
   </div>
@@ -853,6 +991,16 @@
         <button id="pause-mute-btn" class="pause-toggle-btn" type="button">🔊 音声 ON</button>
       </div>
 
+      <div class="pause-section">
+        <span class="pause-label">🎙️ 糸島弁 AI実況モード</span>
+        <div id="pause-comm-modes" class="comm-mode-group" role="group" aria-label="AI実況モード">
+          <button type="button" class="comm-mode-btn" data-comm-mode="text">💬 テキストのみ</button>
+          <button type="button" class="comm-mode-btn" data-comm-mode="voice">🔊 テキスト＋音声</button>
+          <button type="button" class="comm-mode-btn" data-comm-mode="off">🔇 オフ</button>
+        </div>
+        <div id="pause-comm-status" class="comm-status-sub">状態: 待機中</div>
+      </div>
+
       <div class="pause-actions">
         <button id="pause-resume-btn" class="pause-btn resume-btn" type="button">▶ レース再開 (RESUME)</button>
         <button id="pause-restart-btn" class="pause-btn restart-btn-sub" type="button">🔄 最初からリトライ</button>
@@ -906,6 +1054,9 @@
     <button id="hud-btn-mute" type="button" class="hud-icon-btn" title="ミュート切替 (M)">🔊</button>
   </div>
 
+  <!-- AI実況モード切替ボタン（左上・順位バッジ直下） -->
+  <button id="hud-btn-commentary" type="button" class="hud-icon-btn" title="AI実況モード切替（テキストのみ / テキスト＋音声 / オフ）">🎙️ テキスト</button>
+
   <!-- アイテムスロット -->
   <div id="item-slot-wrap">
     <div id="item-slot">
@@ -928,6 +1079,18 @@
     <canvas id="spd" width="220" height="140"></canvas>
   </div>
 
+  <!-- AI実況フィードオーバーレイ（糸島弁） -->
+  <div id="commentary-feed-wrap" aria-live="polite">
+    <div id="commentary-header">
+      <span>🎙️ 糸島AI実況</span>
+      <span id="commentary-status-pill" class="comm-status-pill" data-status="idle">
+        <span class="comm-dot"></span>
+        <span id="commentary-status-text">待機中</span>
+      </span>
+    </div>
+    <div id="commentary-lines"></div>
+  </div>
+
   <!-- 操作ヘルプ -->
   <div id="help">
     視点: <span id="camname" style="color:#ffd23f;font-weight:bold">追従</span><br>
@@ -945,6 +1108,6 @@
   <div class="restart-btn">Enter キー または クリック で再挑戦</div>
 </div>
 
-<script type="module" src="./js/game.js"></script>
+<script type="module" src="/js/game.js"></script>
 </body>
 </html>
