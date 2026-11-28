@@ -517,7 +517,7 @@
   #hud-btn-commentary{
     position:fixed;
     left:clamp(12px,2vw,24px);
-    top:clamp(84px,14vh,114px);
+    top:max(calc(clamp(12px,2vh,20px) + clamp(50px,7.5vw,84px) + 8px), clamp(84px,14vh,114px));
     pointer-events:auto;
     z-index:29;
   }
@@ -726,11 +726,34 @@
   .res-time{font-family:monospace;font-size:16px}
   #clear .restart-btn{font-size:clamp(16px,2.8vw,22px);font-weight:bold;color:#ffd23f;animation:start-pulse 1.0s infinite alternate;margin-top:10px;cursor:pointer}
 
+
+  /* ===== 実況ブース（ワイプ）: ボクセル3Dキャラ2人 ===== */
+  #booth-frame{
+    position:relative;width:clamp(200px,24vw,300px);aspect-ratio:16/9;
+    border-radius:16px;overflow:hidden;border:3px solid #ffd23f;
+    box-shadow:0 4px 18px rgba(0,0,0,.65),0 0 0 2px rgba(0,0,0,.5);background:#1d2b4a;
+  }
+  #booth-canvas{display:block;width:100%;height:100%}
+  #booth-tag{position:absolute;left:8px;top:6px;font-size:10px;font-weight:900;color:#fff;background:#d4242e;border-radius:4px;padding:1px 6px;letter-spacing:.08em;box-shadow:0 1px 4px rgba(0,0,0,.5)}
+  #booth-subtitle{
+    display:none;width:100%;margin-top:5px;padding:6px 10px;border-radius:10px;
+    background:rgba(10,12,24,.9);border:1px solid rgba(255,210,63,.55);
+    font-size:clamp(12px,1.25vw,14px);font-weight:bold;line-height:1.45;color:#fff;
+    text-shadow:0 1px 2px #000;word-break:break-word;
+    box-shadow:0 3px 12px rgba(0,0,0,.5);
+  }
+  #booth-subtitle.on{display:block}
+  #booth-subtitle[data-emotion="excited"]{border-color:#ff9c3a;color:#fff3d0}
+  #booth-subtitle[data-emotion="surprised"]{border-color:#4fc3ff;color:#eef9ff}
+  body.booth-on #commentary-lines{display:none}
+
   @media(max-width:640px){
     #help{display:none}
+    #commentary-feed-wrap{left:10px;bottom:10px;width:min(194px,48vw)}
+    #booth-frame{width:100%;border-radius:13px;border-width:2.5px}
+    #booth-subtitle{font-size:11px;padding:4px 8px;line-height:1.4}
     .letterbox-top,.letterbox-bottom{font-size:9px;padding:0 10px}
     #pv-telop{max-width:90vw}
-    #commentary-feed-wrap{bottom:12px;width:min(265px,62vw)}
     .title-audio-bar{flex-wrap:wrap;max-width:92vw;justify-content:flex-end}
     #hud-top-ctrls{gap:5px}
     .hud-icon-btn{padding:5px 8px;font-size:11px}
@@ -1055,7 +1078,7 @@
   </div>
 
   <!-- AI実況モード切替ボタン（左上・順位バッジ直下） -->
-  <button id="hud-btn-commentary" type="button" class="hud-icon-btn" title="AI実況モード切替（テキストのみ / テキスト＋音声 / オフ）">🎙️ テキスト</button>
+  <button id="hud-btn-commentary" type="button" class="hud-icon-btn" title="AI実況モード切替（テキストのみ / テキスト＋音声 / オフ）">🎙️ 実況: テキスト</button>
 
   <!-- アイテムスロット -->
   <div id="item-slot-wrap">
@@ -1089,6 +1112,8 @@
       </span>
     </div>
     <div id="commentary-lines"></div>
+    <div id="booth-frame"><canvas id="booth-canvas"></canvas><span id="booth-tag">実況</span></div>
+    <div id="booth-subtitle" aria-live="polite"></div>
   </div>
 
   <!-- 操作ヘルプ -->

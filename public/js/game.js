@@ -7,6 +7,7 @@ import { buildWorld, collide } from './world.js';
 import { RaceManager, angDiff } from './race.js';
 import { AudioManager, BGM_TRACKS } from './audio.js';
 import { CommentaryManager, COMMENTARY_MODES } from './commentary.js';
+import { BoothWipe } from './booth.js';
 
 const $ = (id) => document.getElementById(id);
 const { groundH, SIZE, X0, Z0, clamp, lerp } = G;
@@ -60,8 +61,18 @@ async function main() {
 
   // ---------- 糸島弁 AI実況システム ----------
   const commentary = new CommentaryManager({
-    onCommentary: () => renderCommentaryFeed(),
+    onCommentary: (entry) => {
+      renderCommentaryFeed();
+      booth.onCommentary(entry);
+    },
     onStatusChange: (statusInfo) => syncCommentaryUI(statusInfo),
+  });
+  // 実況ブース（ワイプ）: 専用シーン＋第2canvas/rendererで本編描画とは独立
+  const booth = new BoothWipe({
+    canvas: $('booth-canvas'),
+    frameEl: $('booth-frame'),
+    subtitleEl: $('booth-subtitle'),
+    commentary,
   });
   race.onRaceEvent = (type, detail) => {
     commentary.notifyEvent(type, detail, race);
@@ -635,6 +646,7 @@ async function main() {
     if (world && world.setCourseRibbon) world.setCourseRibbon(cid);
     camH = player.h;
     commentary.startRace(race, { fromUserGesture: true });
+    booth.reset();
     renderCommentaryFeed();
     syncCommentaryUI();
   }
@@ -778,11 +790,11 @@ async function main() {
     const hudBtn = $('hud-btn-commentary');
     if (hudBtn) {
       const hudLabels = {
-        [COMMENTARY_MODES.TEXT]: '🎙️ テキスト',
-        [COMMENTARY_MODES.VOICE]: '🎙️ 音声ON',
-        [COMMENTARY_MODES.OFF]: '🎙️ 実況OFF',
+        [COMMENTARY_MODES.TEXT]: '🎙️ 実況: テキスト',
+        [COMMENTARY_MODES.VOICE]: '🎙️ 実況: 音声',
+        [COMMENTARY_MODES.OFF]: '🎙️ 実況: オフ',
       };
-      hudBtn.textContent = hudLabels[mode] || '🎙️ テキスト';
+      hudBtn.textContent = hudLabels[mode] || '🎙️ 実況: テキスト';
       hudBtn.classList.toggle('comm-off', mode === COMMENTARY_MODES.OFF);
       hudBtn.classList.toggle('comm-voice', mode === COMMENTARY_MODES.VOICE);
     }
@@ -801,6 +813,10 @@ async function main() {
     if (feedWrap) {
       feedWrap.classList.toggle('comm-hidden', mode === COMMENTARY_MODES.OFF);
     }
+    // ワイプ: オフ以外ではレース中常時表示（オフ時は描画も停止）
+    const boothOn = mode !== COMMENTARY_MODES.OFF;
+    if (booth.enabled !== boothOn) booth.setEnabled(boothOn);
+    document.body.classList.toggle('booth-on', boothOn && booth.ok);
 
     const pill = $('commentary-status-pill');
     if (pill) pill.dataset.status = info.status;
@@ -1063,6 +1079,7 @@ async function main() {
     if (audio.titleStart) audio.titleStart();
     syncAudioUI();
     commentary.startRace(race, { fromUserGesture: true });
+    booth.reset();
     renderCommentaryFeed();
     syncCommentaryUI();
   }
@@ -1097,6 +1114,7 @@ async function main() {
       tAll += dt;
       race.update(dt, keys, world);
       commentary.update(dt, race);
+      booth.update(dt);
       updateHUD();
 
       // ドリフト・ブーストのパーティクル
@@ -1174,7 +1192,7 @@ async function main() {
   }
 
   frame();
-  window.__game = { race, world, scene, renderer, camera, restartRace, commentary };
+  window.__game = { race, world, scene, renderer, camera, restartRace, commentary, booth };
 }
 
 main().catch(e => {

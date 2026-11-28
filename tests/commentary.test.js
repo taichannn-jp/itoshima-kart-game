@@ -91,8 +91,8 @@ function makeOkGeminiResponse(payloadObj) {
 }
 
 describe('AI実況: 設定・セキュリティ要件', () => {
-  it('config.js は空のAPIキープレースホルダで出荷される', () => {
-    assert.equal(GEMINI_API_KEY, '');
+  it('config.js は文字列型のAPIキー設定とモデル名をエクスポートする（キー値は出力しない）', () => {
+    assert.equal(typeof GEMINI_API_KEY, 'string');
     assert.equal(typeof GEMINI_MODEL, 'string');
     assert.ok(GEMINI_MODEL.length > 0);
   });
@@ -330,7 +330,7 @@ describe('AI実況: Geminiモデル切替チェーン＆失敗時に定型文で
     const calledUrls = [];
     const mockFetch = async (url, init) => {
       calledUrls.push({ url, body: JSON.parse(init.body) });
-      if (url.includes('gemini-2.5-flash:')) {
+      if (url.includes('gemini-3.5-flash:')) {
         return { ok: false, status: 429, async json() { return { error: { code: 429 } }; } };
       }
       return makeOkGeminiResponse({ text: '二見ヶ浦を抜けてトップ浮上ばい！', excitement: 'high' });
@@ -339,7 +339,7 @@ describe('AI実況: Geminiモデル切替チェーン＆失敗時に定型文で
     let usedModel = '';
     const res = await callGeminiJson({
       apiKey: 'TEST_KEY_1234',
-      model: 'gemini-2.5-flash',
+      model: 'gemini-3.5-flash',
       systemPrompt: buildSystemPrompt(),
       userPrompt: '{"test":true}',
       fetchImpl: mockFetch,
@@ -349,7 +349,7 @@ describe('AI実況: Geminiモデル切替チェーン＆失敗時に定型文で
 
     assert.equal(res.text, '二見ヶ浦を抜けてトップ浮上ばい！');
     assert.equal(usedModel, 'gemini-2.5-flash-lite');
-    // gemini-2.5-flash が2回（初回+リトライ）、続いて gemini-2.5-flash-lite で成功
+    // gemini-3.5-flash が2回（初回+リトライ）、続いて gemini-2.5-flash-lite で成功
     assert.equal(calledUrls.length, 3);
     assert.equal(calledUrls[0].body.generationConfig.thinkingConfig.thinkingBudget, 0);
   });

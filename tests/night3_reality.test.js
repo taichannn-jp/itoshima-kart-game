@@ -213,12 +213,13 @@ const server = http.createServer((req, res) => {
     res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream' });
     res.end(data);
   });
-}).listen(TEST_PORT, async () => {
-  console.log(`✔ テスト用静的サーバー起動: http://127.0.0.1:${TEST_PORT}`);
+}).listen(0, '127.0.0.1', async () => {
+  const activePort = server.address().port;
+  console.log(`✔ テスト用静的サーバー起動: http://127.0.0.1:${activePort}`);
   try {
     const assets = ['/', '/js/game.js', '/js/geo.js', '/js/race.js', '/js/tex.js', '/js/world.js', '/js/audio.js'];
     for (const asset of assets) {
-      const res = await fetch(`http://127.0.0.1:${TEST_PORT}${asset}`);
+      const res = await fetch(`http://127.0.0.1:${activePort}${asset}`);
       if (res.status !== 200) throw new Error(`Asset ${asset} returned status ${res.status}`);
       const text = await res.text();
       console.log(`✔ HTTP 200 OK: ${asset} (${text.length} bytes)`);

@@ -1,0 +1,104 @@
+{
+  "consoleErrors": [],
+  "noKeyCheck": {
+    "statusText": "API未設定（停止）",
+    "statusAttr": "no_key",
+    "feedLinesCount": 0,
+    "apiCallsCount": 0,
+    "raceState": "COUNTDOWN",
+    "commBtnRect": {
+      "left": 16,
+      "top": 84,
+      "bottom": 115
+    },
+    "commBtnOverlap": false,
+    "hasApiKeyInput": false
+  },
+  "mockApiCheck": {
+    "textModeSnap": {
+      "mode": "text",
+      "statusAttr": "connected",
+      "statusText": "AI実況 接続中 (gemini-2.5-flash)",
+      "connectedModel": "gemini-2.5-flash",
+      "lines": [
+        {
+          "text": "うわーっ！二見ヶ浦の海風を切って、糸島トゥクトゥクがロケットスタート決めたばい！",
+          "className": "comm-line age-2 ex-high"
+        },
+        {
+          "text": "またいちの塩で一気に加速たい！いとゴン号にぐんぐん迫りよるやけん、目が離せんばい！",
+          "className": "comm-line age-1 ex-high"
+        },
+        {
+          "text": "よかよか！サンセットロードに向けてトップ争いが激しかなってきたばい！",
+          "className": "comm-line age-0 ex-normal"
+        }
+      ],
+      "sysHasItoshimaBen": true,
+      "userHasRaceState": true,
+      "spokenInTextMode": 0,
+      "firstConnectedModel": "gemini-2.5-flash-lite"
+    },
+    "voiceModeSnap": {
+      "mode": "voice",
+      "savedMode": "voice",
+      "hudBtnText": "🎙️ 音声ON",
+      "spoken": [
+        {
+          "text": "すごかー！華麗なコーナリングでライバルを振り切りよるたい！このまま逃げ切れるか！？",
+          "lang": "ja-JP",
+          "voiceLang": "ja-JP"
+        }
+      ],
+      "speechQueue": [
+        "待機2（残る）",
+        "待機3（最新）"
+      ],
+      "droppedCount": 1
+    },
+    "pauseModalSnap": {
+      "viewportHeight": 450,
+      "overflowY": "auto",
+      "maxHeightCss": "418px",
+      "clientHeight": 414,
+      "scrollHeight": 653,
+      "isScrollableAt450": true,
+      "afterScrollTop": 239,
+      "cardFitsViewport": true,
+      "commModesInView": true,
+      "resumeBtnInView": true,
+      "resumeBtnRect": {
+        "top": 362,
+        "bottom": 408
+      },
+      "modeButtonsCount": 3,
+      "activeModeBtn": "voice",
+      "statusText": "状態: AI実況 接続中 (gemini-2.5-flash)"
+    },
+    "offModeSnap": {
+      "mode": "off",
+      "savedMode": "off",
+      "feedHidden": true,
+      "apiCallsAfterOff": 6,
+      "additionalCallsWhileOff": 0,
+      "speechCancelled": 4
+    }
+  },
+  "mobileCheck": {
+    "scrollWidth": 390,
+    "innerWidth": 390,
+    "feedRight": 254,
+    "feedWidth": 242,
+    "feedLines": 4
+  },
+  "perf": {
+    "samples": 2,
+    "fps": 0.4,
+    "p50Ms": 2999.9,
+    "p95Ms": 2999.9,
+    "p99Ms": 2999.9,
+    "maxMs": 2999.9,
+    "drawCalls": 268,
+    "triangles": 315452
+  }
+}

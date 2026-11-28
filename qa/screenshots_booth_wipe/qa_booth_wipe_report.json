@@ -1,0 +1,399 @@
+{
+  "consoleErrors": [],
+  "idleState": {
+    "boothDebug": {
+      "ok": true,
+      "enabled": true,
+      "renderedFrames": 19,
+      "canvasSize": {
+        "w": 224,
+        "h": 124
+      },
+      "announcer": {
+        "neutral": 1,
+        "excited": 0,
+        "surprised": 0,
+        "target": "neutral",
+        "mouth": 0,
+        "blinks": 0,
+        "blinking": false,
+        "syllables": 0,
+        "lean": 0,
+        "eyeScale": 1
+      },
+      "commentator": {
+        "neutral": 1,
+        "excited": 0,
+        "surprised": 0,
+        "target": "neutral",
+        "mouth": 0,
+        "blinks": 0,
+        "blinking": false,
+        "lean": 0,
+        "eyeScale": 1
+      },
+      "speaking": false,
+      "gesture": null,
+      "lastEmotion": "neutral",
+      "lastEmotionSource": null
+    },
+    "borderRadius": "16px",
+    "hudBtnText": "🎙️ 実況: テキスト",
+    "subtitleVisible": false,
+    "overlaps": {
+      "viewport": {
+        "w": 960,
+        "h": 540,
+        "scrollW": 960
+      },
+      "rects": {
+        "feedWrap": {
+          "id": "commentary-feed-wrap",
+          "left": 19,
+          "top": 293,
+          "right": 399,
+          "bottom": 452,
+          "width": 380,
+          "height": 159
+        },
+        "boothFrame": {
+          "id": "booth-frame",
+          "left": 19,
+          "top": 322,
+          "right": 250,
+          "bottom": 452,
+          "width": 230,
+          "height": 130
+        },
+        "boothSub": null,
+        "hudBtn": {
+          "id": "hud-btn-commentary",
+          "left": 19,
+          "top": 92,
+          "right": 142,
+          "bottom": 123,
+          "width": 123,
+          "height": 31
+        },
+        "rank": {
+          "id": "rank-badge",
+          "left": 19,
+          "top": 12,
+          "right": 126,
+          "bottom": 85,
+          "width": 107,
+          "height": 73
+        },
+        "itemSlot": {
+          "id": "item-slot-wrap",
+          "left": 797,
+          "top": 12,
+          "right": 941,
+          "bottom": 127,
+          "width": 143,
+          "height": 115
+        },
+        "minimap": {
+          "id": "minimap-wrap",
+          "left": 768,
+          "top": 252,
+          "right": 941,
+          "bottom": 430,
+          "width": 173,
+          "height": 178
+        },
+        "spd": {
+          "id": "spdwrap",
+          "left": 734,
+          "top": 395,
+          "right": 946,
+          "bottom": 534,
+          "width": 211,
+          "height": 139
+        },
+        "help": {
+          "id": "help",
+          "left": 14,
+          "top": 456,
+          "right": 503,
+          "bottom": 530,
+          "width": 489,
+          "height": 74
+        }
+      },
+      "conflicts": []
+    },
+    "hasApiKeyInput": false
+  },
+  "blinkState": {
+    "steppedFrames": 46,
+    "hitBlink": true,
+    "lidScaleA": 1,
+    "lashVisibleA": true,
+    "blinksA": 1,
+    "blinkingC": false
+  },
+  "excitedState": {
+    "subtitleText": "きたばい！またいちの塩ダッシュで糸島トゥクトゥクが一気にトップ争いへ躍り出たたい！",
+    "subtitleEmotion": "excited",
+    "emotionSource": "ai",
+    "announcerMouthOpen": 0.956,
+    "announcerSyllables": 4,
+    "announcerArmShoulderX": -2.34,
+    "announcerLean": 0.276,
+    "commentatorLean": 0.131,
+    "weightsA": {
+      "neutral": 0.009279013887064733,
+      "excited": 0.9907209861129352,
+      "surprised": 0
+    },
+    "weightsC": {
+      "neutral": 0.1652988882215865,
+      "excited": 0.8347011117784136,
+      "surprised": 0
+    },
+    "overlaps": {
+      "viewport": {
+        "w": 960,
+        "h": 540,
+        "scrollW": 960
+      },
+      "rects": {
+        "feedWrap": {
+          "id": "commentary-feed-wrap",
+          "left": 19,
+          "top": 235,
+          "right": 399,
+          "bottom": 452,
+          "width": 380,
+          "height": 217
+        },
+        "boothFrame": {
+          "id": "booth-frame",
+          "left": 19,
+          "top": 264,
+          "right": 250,
+          "bottom": 393,
+          "width": 230,
+          "height": 130
+        },
+        "boothSub": {
+          "id": "booth-subtitle",
+          "left": 19,
+          "top": 403,
+          "right": 399,
+          "bottom": 452,
+          "width": 380,
+          "height": 49
+        },
+        "hudBtn": {
+          "id": "hud-btn-commentary",
+          "left": 19,
+          "top": 92,
+          "right": 142,
+          "bottom": 123,
+          "width": 123,
+          "height": 31
+        },
+        "rank": {
+          "id": "rank-badge",
+          "left": 19,
+          "top": 12,
+          "right": 126,
+          "bottom": 85,
+          "width": 107,
+          "height": 73
+        },
+        "itemSlot": {
+          "id": "item-slot-wrap",
+          "left": 797,
+          "top": 12,
+          "right": 941,
+          "bottom": 127,
+          "width": 143,
+          "height": 115
+        },
+        "minimap": {
+          "id": "minimap-wrap",
+          "left": 768,
+          "top": 252,
+          "right": 941,
+          "bottom": 430,
+          "width": 173,
+          "height": 178
+        },
+        "spd": {
+          "id": "spdwrap",
+          "left": 734,
+          "top": 395,
+          "right": 946,
+          "bottom": 534,
+          "width": 211,
+          "height": 139
+        },
+        "help": {
+          "id": "help",
+          "left": 14,
+          "top": 456,
+          "right": 503,
+          "bottom": 530,
+          "width": 489,
+          "height": 74
+        }
+      },
+      "conflicts": []
+    },
+    "mouthClosedPhase": {
+      "announcerMouthOpen": 0.101
+    }
+  },
+  "surprisedState": {
+    "subtitleText": "うわーっ！二見ヶ浦の夫婦岩ブロックに激突してまさかの大スピンばい！きつかー！",
+    "subtitleEmotion": "surprised",
+    "emotionSource": "fallback",
+    "announcerLean": -0.124,
+    "commentatorLean": -0.057,
+    "commentatorEyeScale": 1.505,
+    "announcerMouthScaleY": 5.12,
+    "weightsA": {
+      "neutral": 5.1835012449188485e-8,
+      "excited": 0.005516512585748319,
+      "surprised": 0.9944834355792392
+    },
+    "weightsC": {
+      "neutral": 0.000038164682953692625,
+      "excited": 0.11528695635510879,
+      "surprised": 0.8846748789619375
+    }
+  },
+  "modeAndPauseSync": {
+    "pauseSyncedModeAfterHudClick": "voice",
+    "hudBtnTextInOff": "🎙️ 実況: オフ",
+    "modeInOff": "off",
+    "boothEnabledInOff": false,
+    "boothDisplayCss": "none",
+    "wrapHiddenClass": true,
+    "additionalApiCallsInOff": 0,
+    "additionalBoothRendersInOff": 0,
+    "spokenCountInVoice": 1
+  },
+  "mobileLayout": {
+    "overlaps": {
+      "viewport": {
+        "w": 390,
+        "h": 700,
+        "scrollW": 390
+      },
+      "rects": {
+        "feedWrap": {
+          "id": "commentary-feed-wrap",
+          "left": 10,
+          "top": 478,
+          "right": 197,
+          "bottom": 690,
+          "width": 187,
+          "height": 212
+        },
+        "boothFrame": {
+          "id": "booth-frame",
+          "left": 10,
+          "top": 534,
+          "right": 197,
+          "bottom": 639,
+          "width": 187,
+          "height": 105
+        },
+        "boothSub": {
+          "id": "booth-subtitle",
+          "left": 10,
+          "top": 649,
+          "right": 197,
+          "bottom": 690,
+          "width": 187,
+          "height": 41
+        },
+        "hudBtn": {
+          "id": "hud-btn-commentary",
+          "left": 12,
+          "top": 97,
+          "right": 119,
+          "bottom": 125,
+          "width": 107,
+          "height": 28
+        },
+        "rank": {
+          "id": "rank-badge",
+          "left": 12,
+          "top": 14,
+          "right": 93,
+          "bottom": 64,
+          "width": 81,
+          "height": 50
+        },
+        "itemSlot": {
+          "id": "item-slot-wrap",
+          "left": 235,
+          "top": 14,
+          "right": 378,
+          "bottom": 111,
+          "width": 143,
+          "height": 97
+        },
+        "minimap": {
+          "id": "minimap-wrap",
+          "left": 238,
+          "top": 443,
+          "right": 378,
+          "bottom": 588,
+          "width": 140,
+          "height": 145
+        },
+        "spd": {
+          "id": "spdwrap",
+          "left": 220,
+          "top": 586,
+          "right": 380,
+          "bottom": 693,
+          "width": 160,
+          "height": 107
+        },
+        "help": null
+      },
+      "conflicts": []
+    },
+    "aspectRatio": 1.78,
+    "hudBtnText": "🎙️ 実況: テキスト"
+  },
+  "fpsComparison": {
+    "wipeOn": {
+      "samples": 11,
+      "fps": 0.41,
+      "meanMs": 2416,
+      "p50Ms": 2460,
+      "p95Ms": 6516.4,
+      "p99Ms": 6516.4,
+      "maxMs": 6516.4,
+      "mainDrawCalls": 277,
+      "mainTriangles": 313852,
+      "boothDrawCalls": 113,
+      "boothTriangles": 1346,
+      "boothRenderedDelta": 10
+    },
+    "wipeOff": {
+      "samples": 12,
+      "fps": 0.45,
+      "meanMs": 2198.3,
+      "p50Ms": 2400,
+      "p95Ms": 2649.9,
+      "p99Ms": 2649.9,
+      "maxMs": 2649.9,
+      "mainDrawCalls": 257,
+      "mainTriangles": 313072,
+      "boothDrawCalls": 0,
+      "boothTriangles": 0,
+      "boothRenderedDelta": 0
+    },
+    "fpsDelta": -0.04,
+    "p50DeltaMs": 60
+  }
+}
