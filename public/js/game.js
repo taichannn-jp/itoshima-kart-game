@@ -665,10 +665,10 @@ async function main() {
       card.classList.toggle('active', card.dataset.course === courseId);
     });
     if (courseSummary) {
-      courseSummary.textContent = `${c.name} (${c.nameEn}) - 全長 ${(c.length / 1000).toFixed(1)}km × ${c.totalLaps}周 - ${c.desc}`;
+      courseSummary.textContent = `${c.name} (${c.nameEn}) - 全長 ${(c.length / 1000).toFixed(1)}km × ${c.laps ?? c.totalLaps}周 - ${c.desc}`;
     }
     const tl = $('total-laps');
-    if (tl) tl.textContent = c.totalLaps;
+    if (tl) tl.textContent = c.laps ?? c.totalLaps;
     race.loadCourse(courseId, world);
     if (world && world.setCourseRibbon) world.setCourseRibbon(courseId);
     camH = player.h;
