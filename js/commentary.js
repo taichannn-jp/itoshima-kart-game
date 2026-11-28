@@ -2,6 +2,7 @@
 // DOM非依存の純粋ロジック（Node単体テストおよびブラウザ双方で動作）
 import { GEMINI_API_KEY, GEMINI_MODEL } from './config.js';
 import { SPOTS } from './geo.js';
+import { resolveEmotion, fallbackEmotionForEvent } from './booth_logic.js';
 
 export const COMMENTARY_MODES = Object.freeze({
   TEXT: 'text',
@@ -17,11 +18,12 @@ export const VALID_MODES = Object.freeze([
 
 export const STORAGE_KEY_COMMENTARY_MODE = 'itoshima_commentary_mode';
 
-export const DEFAULT_GEMINI_MODEL = GEMINI_MODEL || 'gemini-2.5-flash';
+export const DEFAULT_GEMINI_MODEL = GEMINI_MODEL || 'gemini-3.5-flash';
 export const DEFAULT_MODEL_CHAIN = [
-  'gemini-2.5-flash',
+  'gemini-3.5-flash',
   'gemini-2.5-flash-lite',
-  'gemini-2.0-flash',
+  'gemini-3.5-flash-lite',
+  'gemini-3.1-flash-lite',
 ];
 export const DEFAULT_RETRY_BACKOFF_MS = 1000;
 export const DEFAULT_SWITCH_BACKOFF_MS = 2000;
@@ -67,6 +69,7 @@ export const COMMENTARY_RESPONSE_SCHEMA = Object.freeze({
   properties: {
     text: { type: 'STRING' },
     excitement: { type: 'STRING', enum: ['normal', 'high', 'climax'] },
+    emotion: { type: 'STRING', enum: ['neutral', 'excited', 'surprised'] },
   },
   required: ['text'],
 });
@@ -408,7 +411,11 @@ export function buildSystemPrompt() {
     '- プレイヤーは「糸島トゥクトゥク (YOU)」です。プレイヤーの活躍・ピンチを中心に、近いライバルや順位争いも拾う。',
     '- イベント優先度：ゴール、大きな順位変動・追い抜き、アイテムの命中やクラッシュ、ファイナルラップなど派手な出来事を、定常の状況説明より最優先で実況する。',
     '- recentCommentary（直近の実況履歴）と同じ表現・同じ話題の繰り返しを避け、毎回新鮮な切り口にする。',
-    '- 必ず {"text": "実況文", "excitement": "normal"|"high"|"climax"} のJSONオブジェクトのみを返すこと。余計な説明やマークダウンは付けない。',
+    '- 実況ブースの2人（司会＝あなた、隣の解説のおじさん）のリアクションを決めるため、emotion を自分で選ぶ。判断基準：',
+    '  - \"excited\"：ゴール、1位浮上・追い抜き、ファイナルラップ、ロケットスタート、アイテムでの攻撃成功など、盛り上がる／嬉しい出来事。',
+    '  - \"surprised\"：クラッシュ、電車との衝突、被弾・スピン、順位の急落、思わぬ番狂わせなど、驚き・ハプニング。',
+    '  - \"neutral\"：通常の状況説明、淡々とした展開。',
+    '- 必ず {\"text\": \"実況文\", \"excitement\": \"normal\"|\"high\"|\"climax\", \"emotion\": \"neutral\"|\"excited\"|\"surprised\"} のJSONオブジェクトのみを返すこと。余計な説明やマークダウンは付けない。',
   ].join('\n');
 }
 
@@ -847,6 +854,7 @@ export class CommentaryManager {
       detail: summary,
       priority,
       createdAt: now,
+      emotionFallback: fallbackEmotionForEvent(type, detail),
     });
 
     return true;
@@ -1027,6 +1035,10 @@ export class CommentaryManager {
         ? res.excitement
         : 'normal';
 
+      // emotion は AI 自身の選択を優先。欠落・不正時のみイベント種別から決定
+      const emo = resolveEmotion(res?.emotion, nextEvent.type, null);
+      if (emo.source === 'fallback' && nextEvent.emotionFallback) emo.emotion = nextEvent.emotionFallback;
+
       this.consecutiveFailures = 0;
       this.connectedModel = usedModel;
       this._setStatus('connected', '');
@@ -1036,6 +1048,8 @@ export class CommentaryManager {
         text,
         excitement,
         eventType: nextEvent.type,
+        emotion: emo.emotion,
+        emotionSource: emo.source,
         elapsedSec: snapshot.t,
         createdAt: this.nowFn(),
       };
