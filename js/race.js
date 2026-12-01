@@ -67,8 +67,25 @@ export class RaceManager {
     this.isWrongWay = false;
     this.playerInkTimer = 0;     // イカ墨による視界妨害タイマー
     this.resultShown = false;
+    this.itemHistory = [];       // 直近のアイテム使用・命中・空振り履歴（時刻つき）
+    this.playerBestLapTime = Infinity;
 
     this.loadCourse(courseId);
+  }
+
+  recordItemHistory(entry) {
+    if (!entry) return;
+    this.itemHistory.push({
+      ...entry,
+      at: Math.round((Number(this.raceTime) || 0) * 100) / 100,
+    });
+    if (this.itemHistory.length > 24) {
+      this.itemHistory.shift();
+    }
+  }
+
+  getItemHistory() {
+    return [...this.itemHistory];
   }
 
   emitEvent(type, detail = null) {
@@ -91,6 +108,8 @@ export class RaceManager {
     this.resultShown = false;
     this.isWrongWay = false;
     this.playerInkTimer = 0;
+    this.itemHistory = [];
+    this.playerBestLapTime = Infinity;
 
     const s0 = this.circuitSamples[0];
     const th = Math.atan2(s0.tx, s0.tz);
@@ -1009,6 +1028,12 @@ export class RaceManager {
             r.passedCpCount = 0;
 
             if (r === this.player) {
+              const completedLapTime = r.lapTimes[r.lap - 1] || 0;
+              const isBestLap =
+                r.lap >= 2 && completedLapTime > 0 && completedLapTime < this.playerBestLapTime;
+              if (completedLapTime > 0 && completedLapTime < this.playerBestLapTime) {
+                this.playerBestLapTime = completedLapTime;
+              }
               if (this.audio && this.audio.lap) this.audio.lap(r.lap === this.totalLaps);
               if (r.lap < this.totalLaps) {
                 this.emitEvent('lap_complete', {
@@ -1018,6 +1043,8 @@ export class RaceManager {
                   lap: r.lap,
                   totalLaps: this.totalLaps,
                   isFinalLap: r.lap === this.totalLaps - 1,
+                  lapTime: Math.round(completedLapTime * 100) / 100,
+                  isBestLap,
                 });
               }
             }
@@ -1068,13 +1095,27 @@ export class RaceManager {
       const pen = (minD - d) * 0.5;
       const nx = dx / d, nz = dz / d;
 
+      const emitCollisionHit = (atk, tgt, src) => {
+        const detail = {
+          attackerId: atk.id,
+          attackerName: atk.name,
+          attackerIsPlayer: !atk.isAI,
+          targetId: tgt.id,
+          targetName: tgt.name,
+          targetIsPlayer: !tgt.isAI,
+          source: src,
+        };
+        this.recordItemHistory({ kind: 'hit', item: src, ...detail });
+        this.emitEvent('item_hit', detail);
+      };
+
       // 巨大化（牛乳）接触判定：相手を踏み潰してスピンさせる！
       if (r1.giantTimer > 0 && r2.giantTimer <= 0) {
         r2.spinTimer = 1.6;
         r2.squashTimer = 2.4;
         r2.vx += nx * 18; r2.vz += nz * 18;
         if (this.audio && this.audio.hit) this.audio.hit();
-        this.emitEvent('item_hit', { attackerId: r1.id, attackerName: r1.name, attackerIsPlayer: !r1.isAI, targetId: r2.id, targetName: r2.name, targetIsPlayer: !r2.isAI, source: 'milk' });
+        emitCollisionHit(r1, r2, 'milk');
         return;
       }
       if (r2.giantTimer > 0 && r1.giantTimer <= 0) {
@@ -1082,7 +1123,7 @@ export class RaceManager {
         r1.squashTimer = 2.4;
         r1.vx -= nx * 18; r1.vz -= nz * 18;
         if (this.audio && this.audio.hit) this.audio.hit();
-        this.emitEvent('item_hit', { attackerId: r2.id, attackerName: r2.name, attackerIsPlayer: !r2.isAI, targetId: r1.id, targetName: r1.name, targetIsPlayer: !r1.isAI, source: 'milk' });
+        emitCollisionHit(r2, r1, 'milk');
         return;
       }
 
@@ -1091,14 +1132,14 @@ export class RaceManager {
         r2.spinTimer = 1.8;
         r2.vx += nx * 26; r2.vz += nz * 26;
         if (this.audio && this.audio.hit) this.audio.hit();
-        this.emitEvent('item_hit', { attackerId: r1.id, attackerName: r1.name, attackerIsPlayer: !r1.isAI, targetId: r2.id, targetName: r2.name, targetIsPlayer: !r2.isAI, source: 'yamakasa' });
+        emitCollisionHit(r1, r2, 'yamakasa');
         return;
       }
       if (r2.yamakasaTimer > 0 && r1.yamakasaTimer <= 0) {
         r1.spinTimer = 1.8;
         r1.vx -= nx * 26; r1.vz -= nz * 26;
         if (this.audio && this.audio.hit) this.audio.hit();
-        this.emitEvent('item_hit', { attackerId: r2.id, attackerName: r2.name, attackerIsPlayer: !r2.isAI, targetId: r1.id, targetName: r1.name, targetIsPlayer: !r1.isAI, source: 'yamakasa' });
+        emitCollisionHit(r2, r1, 'yamakasa');
         return;
       }
 
@@ -1107,14 +1148,14 @@ export class RaceManager {
         r2.spinTimer = 1.4;
         r2.vx += nx * 22; r2.vz += nz * 22;
         if (this.audio && this.audio.hit) this.audio.hit();
-        this.emitEvent('item_hit', { attackerId: r1.id, attackerName: r1.name, attackerIsPlayer: !r1.isAI, targetId: r2.id, targetName: r2.name, targetIsPlayer: !r2.isAI, source: 'pork' });
+        emitCollisionHit(r1, r2, 'pork');
         return;
       }
       if (r2.porkTimer > 0 && r1.porkTimer <= 0) {
         r1.spinTimer = 1.4;
         r1.vx -= nx * 22; r1.vz -= nz * 22;
         if (this.audio && this.audio.hit) this.audio.hit();
-        this.emitEvent('item_hit', { attackerId: r2.id, attackerName: r2.name, attackerIsPlayer: !r2.isAI, targetId: r1.id, targetName: r1.name, targetIsPlayer: !r1.isAI, source: 'pork' });
+        emitCollisionHit(r2, r1, 'pork');
         return;
       }
 
@@ -1123,14 +1164,14 @@ export class RaceManager {
         r2.spinTimer = 1.4;
         r2.vx += nx * 18; r2.vz += nz * 18;
         if (this.audio && this.audio.hit) this.audio.hit();
-        this.emitEvent('item_hit', { attackerId: r1.id, attackerName: r1.name, attackerIsPlayer: !r1.isAI, targetId: r2.id, targetName: r2.name, targetIsPlayer: !r2.isAI, source: 'bream' });
+        emitCollisionHit(r1, r2, 'bream');
         return;
       }
       if (r2.invincibleTimer > 0 && r1.invincibleTimer <= 0) {
         r1.spinTimer = 1.4;
         r1.vx -= nx * 18; r1.vz -= nz * 18;
         if (this.audio && this.audio.hit) this.audio.hit();
-        this.emitEvent('item_hit', { attackerId: r2.id, attackerName: r2.name, attackerIsPlayer: !r2.isAI, targetId: r1.id, targetName: r1.name, targetIsPlayer: !r1.isAI, source: 'bream' });
+        emitCollisionHit(r2, r1, 'bream');
         return;
       }
 
@@ -1217,6 +1258,15 @@ export class RaceManager {
     if (!r.item || r.itemRolling) return;
     const it = r.item;
     r.item = null;
+
+    this.recordItemHistory({
+      kind: 'use',
+      racerId: r.id,
+      racerName: r.name,
+      isPlayer: !r.isAI,
+      item: it,
+      backwards: Boolean(isBackwards),
+    });
 
     this.emitEvent('item_use', {
       racerId: r.id,
@@ -1393,7 +1443,7 @@ export class RaceManager {
         if (p.y <= gy + 0.3) {
           this.scene.remove(p.mesh);
           this.activeProjectiles.splice(i, 1);
-          this.spawnChicken(p.x, gy, p.z);
+          this.spawnChicken(p.x, gy, p.z, p.owner || null);
           continue;
         }
       } else if (p.type === 'oyster_shell') {
@@ -1416,6 +1466,16 @@ export class RaceManager {
           }
         }
         if (hit || p.life <= 0) {
+          if (!hit && p.life <= 0 && p.owner) {
+            const missInfo = {
+              racerId: p.owner.id,
+              racerName: p.owner.name,
+              isPlayer: !p.owner.isAI,
+              item: 'oyster',
+            };
+            this.recordItemHistory({ kind: 'miss', ...missInfo });
+            this.emitEvent('item_miss', missInfo);
+          }
           this.scene.remove(p.mesh);
           this.activeProjectiles.splice(i, 1);
           continue;
@@ -1446,12 +1506,13 @@ export class RaceManager {
       for (const r of this.racers) {
         const d = Math.hypot(r.x - ch.x, r.z - ch.z);
         if (d < (r.giantTimer > 0 || r.yamakasaTimer > 0 ? 3.4 : 2.0)) {
+          ch.didHit = true;
           if (r.giantTimer > 0 || r.yamakasaTimer > 0) {
             // 巨大化・山笠中は踏み潰してそのまま前進（減速なし）
             ch.life = 0;
             if (this.audio && this.audio.cluck) this.audio.cluck();
           } else {
-            this.hitRacer(r, 'egg', null);
+            this.hitRacer(r, 'egg', ch.owner || null);
             ch.life = 0; // 当たったら消滅
             if (this.audio && this.audio.cluck) this.audio.cluck();
           }
@@ -1460,6 +1521,16 @@ export class RaceManager {
       }
 
       if (ch.life <= 0) {
+        if (!ch.didHit && ch.owner) {
+          const missInfo = {
+            racerId: ch.owner.id,
+            racerName: ch.owner.name,
+            isPlayer: !ch.owner.isAI,
+            item: 'egg',
+          };
+          this.recordItemHistory({ kind: 'miss', ...missInfo });
+          this.emitEvent('item_miss', missInfo);
+        }
         this.scene.remove(ch.mesh);
         this.activeChickens.splice(i, 1);
       }
@@ -1555,7 +1626,7 @@ export class RaceManager {
   }
 
   // 卵からニワトリを孵化・配置
-  spawnChicken(x, y, z) {
+  spawnChicken(x, y, z, owner = null) {
     const chMesh = createChickenMesh();
     chMesh.position.set(x, y, z);
     this.scene.add(chMesh);
@@ -1567,6 +1638,8 @@ export class RaceManager {
       life: 10.0, // 10秒間歩き回る
       walkTimer: 0,
       seed: Math.random() * 10,
+      owner,
+      didHit: false,
     });
 
     if (this.audio && this.audio.cluck) this.audio.cluck();
@@ -1578,7 +1651,7 @@ export class RaceManager {
     r.spinTimer = 1.3;
     r.speed *= 0.2;
     if (this.audio && this.audio.hit) this.audio.hit();
-    this.emitEvent('item_hit', {
+    const hitDetail = {
       targetId: r.id,
       targetName: r.name,
       targetIsPlayer: !r.isAI,
@@ -1586,7 +1659,9 @@ export class RaceManager {
       attackerId: attacker?.id || null,
       attackerName: attacker?.name || null,
       attackerIsPlayer: attacker ? !attacker.isAI : false,
-    });
+    };
+    this.recordItemHistory({ kind: 'hit', item: source, ...hitDetail });
+    this.emitEvent('item_hit', hitDetail);
   }
 
   // 全員ゴール判定

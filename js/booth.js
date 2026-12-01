@@ -234,11 +234,12 @@ export class BoothWipe {
     this.lastH = 0;
     this.sizeCheckAcc = 1;
 
-    this.speech = { startAt: -99, until: -99, wasSpeaking: false, text: '' };
+    this.speech = { startAt: -99, until: -99, wasSpeaking: false, text: '', speaker: 'announcer' };
     this.subtitleUntil = -1;
     this.idleGestureWait = 3.5;
     this.lastEmotionSource = null;
     this.lastEmotion = 'neutral';
+    this.lastSpeaker = 'announcer';
 
     this._buildScene();
 
@@ -408,32 +409,52 @@ export class BoothWipe {
   }
 
   reset() {
-    this.speech = { startAt: -99, until: -99, wasSpeaking: false, text: '' };
+    this.speech = { startAt: -99, until: -99, wasSpeaking: false, text: '', speaker: 'announcer' };
     this.subtitleUntil = -1;
     this.gesture = { name: null, t: 0, dur: 0 };
     this.annGesture.t = -1;
+    this.lastSpeaker = 'announcer';
     for (const a of [this.A, this.C]) a.emo.reset();
-    this._renderSubtitle('', 'neutral');
+    this._renderSubtitle('', 'neutral', 'announcer');
   }
 
   /** 実況セリフ受信（CommentaryManager.onCommentary から） */
   onCommentary(entry) {
     if (!entry || !entry.text) return;
     const res = resolveEmotion(entry.emotion, entry.eventType);
+    const speaker = entry.speaker === 'commentator' ? 'commentator' : 'announcer';
     this.lastEmotionSource = entry.emotionSource || res.source;
     this.lastEmotion = res.emotion;
-    this.say(entry.text, res.emotion);
+    this.lastSpeaker = speaker;
+    this.say(entry.text, res.emotion, speaker);
   }
 
-  say(text, emotion = 'neutral') {
+  say(text, emotion = 'neutral', speaker = 'announcer') {
+    const normSpeaker = speaker === 'commentator' ? 'commentator' : 'announcer';
     const dur = estimateDisplayMs(text) / 1000;
-    this.speech = { startAt: this.t, until: this.t + dur, wasSpeaking: true, text };
+    this.speech = {
+      startAt: this.t,
+      until: this.t + dur,
+      wasSpeaking: true,
+      text,
+      speaker: normSpeaker,
+    };
+    this.lastSpeaker = normSpeaker;
     this.subtitleUntil = this.t + dur + 0.4;
     this.A.emo.trigger(emotion);
     this.C.emo.trigger(emotion);
-    this.annGesture.t = 0;
+    if (normSpeaker === 'commentator') {
+      // 掛け合いでコメンテーターが話す時：アナウンサーは相方を見て頷き、コメンテーターは正面へ話す
+      this.gaze.A.target = 'partner';
+      this.gaze.A.until = Math.min(dur, 2.8);
+      this.gaze.C.target = 'camera';
+      this.gaze.C.until = Math.min(dur, 2.4);
+      this.gesture = { name: 'pen', t: 0, dur: Math.min(dur, 1.45) };
+    } else {
+      this.annGesture.t = 0;
+    }
     this.renderAcc = 99;
-    this._renderSubtitle(text, emotion);
+    this._renderSubtitle(text, emotion, normSpeaker);
   }
 
   /** QA/デバッグ用: セリフなしで感情だけ強制（release しない） */
@@ -441,17 +462,18 @@ export class BoothWipe {
     const okA = this.A.emo.trigger(emotion);
     const okC = this.C.emo.trigger(emotion);
     if (!okA && !okC) return false;
-    this.speech = { startAt: -99, until: -99, wasSpeaking: false, text: '' };
+    this.speech = { startAt: -99, until: -99, wasSpeaking: false, text: '', speaker: 'announcer' };
     this.lastEmotion = emotion;
     this.renderAcc = 99;
     return true;
   }
 
-  _renderSubtitle(text, emotion) {
+  _renderSubtitle(text, emotion, speaker = 'announcer') {
     const el = this.subtitleEl;
     if (!el) return;
     el.textContent = text || '';
     el.dataset.emotion = emotion || 'neutral';
+    el.dataset.speaker = text ? (speaker || 'announcer') : '';
     el.classList.toggle('on', Boolean(text));
   }
 
@@ -460,7 +482,10 @@ export class BoothWipe {
     if (this.t < sp.startAt) return false;
     const textWindow = this.t < sp.until;
     const speech = this.commentary && this.commentary.speech;
-    const voiceMode = this.commentary && this.commentary.getMode && this.commentary.getMode() === 'voice';
+    const voiceMode =
+      this.commentary &&
+      ((this.commentary.isVoiceEnabled && this.commentary.isVoiceEnabled()) ||
+        (this.commentary.getMode && this.commentary.getMode() === 'voice'));
     if (voiceMode && speech && speech.isSupported() && speech.unlocked && sp.until > 0) {
       const busy = speech.speaking || speech.queue.length > 0 || this.t < sp.startAt + 0.6;
       return busy && this.t < sp.startAt + (sp.until - sp.startAt) * 1.6;
@@ -522,7 +547,7 @@ export class BoothWipe {
 
     if (this.subtitleUntil > 0 && this.t > this.subtitleUntil && !speaking) {
       this.subtitleUntil = -1;
-      this._renderSubtitle('', 'neutral');
+      this._renderSubtitle('', 'neutral', 'announcer');
     }
 
     const wa = this.A.emo.update(dt);
@@ -609,11 +634,14 @@ export class BoothWipe {
     const p = A.person;
     const t = this.t;
     const g = this.gaze.A;
+    const activeSpeaker = this.speech?.speaker || 'announcer';
+    const annSpeaking = speaking && activeSpeaker !== 'commentator';
+    const comSpeaking = speaking && activeSpeaker === 'commentator';
 
     this._applyFace(A, w, dt, g);
 
-    // 口パク（セリフ中は音節リズム、驚き時は大きく開口）
-    const open = A.mouth.update(dt, speaking, w.surprised * 0.92 + w.excited * 0.15);
+    // 口パク（アナウンサー発話中のみ音節リズム開閉、コメンテーター発話中は聞いて閉じる）
+    const open = A.mouth.update(dt, annSpeaking, w.surprised * 0.92 + w.excited * 0.15);
     p.mouth.scale.y = 1 + open * 4.5;
     p.mouth.scale.x = 1 - open * 0.2 + w.excited * 0.16;
     p.mouth.position.y = 0.21 - open * 0.042;
@@ -625,19 +653,21 @@ export class BoothWipe {
     p.chest.scale.y = 1 + breath * 0.014;
 
     // 前傾（excited / マイク側へ乗り出し）／後傾（surprised で身を引く）
-    const micLean = speaking ? 0.08 + Math.sin(t * 2.3) * 0.03 : 0;
+    const micLean = annSpeaking ? 0.08 + Math.sin(t * 2.3) * 0.03 : 0;
     const leanT = micLean + w.excited * 0.18 - w.surprised * 0.22;
     A.lean += (leanT - A.lean) * (1 - Math.exp(-8 * dt));
     p.body.rotation.x = A.lean;
-    p.body.position.z = w.excited * 0.12 - w.surprised * 0.14 + (speaking ? 0.04 : 0);
+    p.body.position.z = w.excited * 0.12 - w.surprised * 0.14 + (annSpeaking ? 0.04 : 0);
 
-    // 頭: 穏やかな揺れ + 視線移動 + 感情
+    // 頭: 穏やかな揺れ + 視線移動 + 感情（コメンテーター発話中は相づち頷き）
     const sway = Math.sin(t * 0.72) * 0.04;
-    p.head.rotation.y = g.yaw * 0.9 + sway + (speaking ? Math.sin(t * 3.1) * 0.035 : 0);
+    const listenNod = comSpeaking ? 0.055 * Math.max(0, Math.sin(t * 5.2)) : 0;
+    p.head.rotation.y = g.yaw * 0.9 + sway + (annSpeaking ? Math.sin(t * 3.1) * 0.035 : 0);
     p.head.rotation.x =
       g.pitch * 0.8 +
+      listenNod +
       Math.sin(t * 0.9 + 1) * 0.022 +
-      (speaking ? Math.sin(t * 6.4) * 0.03 : 0) -
+      (annSpeaking ? Math.sin(t * 6.4) * 0.03 : 0) -
       w.surprised * 0.09;
     p.head.rotation.z = Math.sin(t * 0.52) * 0.02 + w.excited * Math.sin(t * 9) * 0.045;
 
@@ -650,7 +680,7 @@ export class BoothWipe {
       if (ge.t > ge.dur) ge.t = -1;
       else gest = Math.sin((ge.t / ge.dur) * Math.PI);
     }
-    if (speaking && ge.t < 0 && this.rng() < dt * 0.65) ge.t = 0;
+    if (annSpeaking && ge.t < 0 && this.rng() < dt * 0.65) ge.t = 0;
 
     const osc = Math.sin(t * 7.8);
     for (const a of p.arms) {
@@ -669,7 +699,7 @@ export class BoothWipe {
         sz = sz * (1 - gest) + 0.44 * gest;
         ex = ex * (1 - gest) + (-0.85 + wave) * gest;
       }
-      if (s === -1 && gest > 0 && speaking && rest > 0.2) {
+      if (s === -1 && gest > 0 && annSpeaking && rest > 0.2) {
         // マイクブーム側へ手を添える動き
         sx = sx * (1 - gest * 0.55) + -1.35 * gest * 0.55;
         ex = ex * (1 - gest * 0.55) + -1.45 * gest * 0.55;
@@ -686,35 +716,45 @@ export class BoothWipe {
     const p = C.person;
     const t = this.t;
     const g = this.gaze.C;
+    const activeSpeaker = this.speech?.speaker || 'announcer';
+    const comSpeaking = speaking && activeSpeaker === 'commentator';
+    const annSpeaking = speaking && activeSpeaker !== 'commentator';
 
     this._applyFace(C, w, dt, g);
 
-    // 口は落ち着いて閉じ、驚き時のみ少し開く
-    const open = C.mouth.update(dt, false, w.surprised * 0.42);
-    p.mouth.scale.y = 1 + open * 3.2;
-    p.mouth.position.y = 0.21 - open * 0.03;
-    p.tongue.visible = open > 0.3;
+    // 口パク: 掛け合いでコメンテーター発話中は音節リズム開閉、普段は落ち着いて閉じる
+    const open = C.mouth.update(
+      dt,
+      comSpeaking,
+      w.surprised * 0.42 + (comSpeaking ? w.excited * 0.12 : 0)
+    );
+    p.mouth.scale.y = 1 + open * (comSpeaking ? 4.2 : 3.2);
+    p.mouth.scale.x = 1 - open * 0.16 + w.excited * 0.1;
+    p.mouth.position.y = 0.21 - open * 0.036;
+    p.tongue.visible = open > 0.28;
 
     // 呼吸（約 0.25Hz、アナウンサーと位相をずらす）
     const breath = Math.sin(t * Math.PI * 2 * 0.25 + 1.3);
     p.torso.position.y = breath * 0.018;
     p.chest.scale.y = 1 + breath * 0.012;
 
-    // 身を乗り出す（excited）／引く（surprised）
-    const leanT = w.excited * 0.16 - w.surprised * 0.18 + (speaking ? 0.03 : 0);
+    // 身を乗り出す（excited / 自身の発話中）／引く（surprised）
+    const talkLean = comSpeaking ? 0.09 + Math.sin(t * 2.1) * 0.025 : annSpeaking ? 0.03 : 0;
+    const leanT = w.excited * 0.16 - w.surprised * 0.18 + talkLean;
     C.lean += (leanT - C.lean) * (1 - Math.exp(-6 * dt));
     p.body.rotation.x = C.lean;
-    p.body.position.z = w.excited * 0.1 - w.surprised * 0.13;
+    p.body.position.z = w.excited * 0.1 - w.surprised * 0.13 + (comSpeaking ? 0.045 : 0);
 
-    // 頭: 相づちのうなずき（セリフ中は小さく、excited は強く）／surprised で頭を横に振る
-    const nodAmp = (speaking ? 0.065 : 0.0) + w.excited * 0.15;
+    // 頭: 相づちのうなずき（アナウンサー発話中）／自身の発話中の語り揺れ／surprised で頭を横に振る
+    const nodAmp = (annSpeaking ? 0.065 : comSpeaking ? 0.045 : 0.0) + w.excited * 0.15;
     const nod = nodAmp * Math.max(0, Math.sin(t * 5.6));
     const shake = w.surprised * Math.sin(t * 14.0) * 0.2;
+    const talkYaw = comSpeaking ? Math.sin(t * 3.0) * 0.04 : 0;
     p.head.rotation.x = g.pitch * 0.8 + nod + Math.sin(t * 0.78) * 0.02 - w.surprised * 0.06;
-    p.head.rotation.y = g.yaw * 0.9 + Math.sin(t * 0.58 + 2) * 0.035 + shake;
+    p.head.rotation.y = g.yaw * 0.9 + Math.sin(t * 0.58 + 2) * 0.035 + shake + talkYaw;
     p.head.rotation.z = Math.sin(t * 0.45 + 1) * 0.02;
 
-    // 仕草（ペンを止める／眼鏡に触る）
+    // 仕草（ペンを止める／眼鏡に触る／発話中の手振り）
     const gs = this.gesture;
     let gv = 0;
     if (gs.name) {
@@ -733,7 +773,13 @@ export class BoothWipe {
       let sz = neutral.sz * rest + excited.sz * w.excited + surprised.sz * w.surprised;
       let ex = neutral.ex * rest + excited.ex * w.excited + surprised.ex * w.surprised;
 
-      if (s === -1 && gs.name === 'glasses' && gv > 0) {
+      if (comSpeaking && s === 1 && rest > 0.2) {
+        // コメンテーター発話中: ペンを持った右手で解説ジェスチャー
+        const wave = Math.sin(t * 8.4) * 0.2;
+        sx = sx * 0.35 + (-1.35 + wave * 0.5) * 0.65;
+        sz = sz * 0.35 + 0.28 * 0.65;
+        ex = ex * 0.35 + (-1.15 + wave) * 0.65;
+      } else if (s === -1 && gs.name === 'glasses' && gv > 0) {
         // 空いている左手(side=-1)で眼鏡フレームに触れる仕草
         sx = sx * (1 - gv) + -1.75 * gv;
         sz = sz * (1 - gv) + 0.46 * gv;
@@ -742,8 +788,8 @@ export class BoothWipe {
         // 右手(side=+1)のペンを持ち上げて止める仕草
         sx = sx * (1 - gv) + -1.05 * gv;
         ex = ex * (1 - gv) + -1.25 * gv;
-      } else if (s === 1 && rest > 0.5 && speaking) {
-        // セリフ中はメモにペンを走らせる細かい動き
+      } else if (s === 1 && rest > 0.5 && annSpeaking) {
+        // アナウンサー発話中はメモにペンを走らせる細かい動き
         ex += Math.sin(t * 9.5) * 0.06;
       }
       a.sh.rotation.x = sx;
@@ -775,10 +821,13 @@ export class BoothWipe {
         mouth: this.C.mouth.open,
         blinks: this.C.blink.blinkCount,
         blinking: this.C.blink.isBlinking(),
+        syllables: this.C.mouth.syllables,
         lean: this.C.lean,
         eyeScale: this.C.eyeScale,
       },
       speaking: this._isSpeaking(),
+      speaker: this.speech?.speaker || 'announcer',
+      lastSpeaker: this.lastSpeaker,
       gesture: this.gesture.name,
       lastEmotion: this.lastEmotion,
       lastEmotionSource: this.lastEmotionSource,

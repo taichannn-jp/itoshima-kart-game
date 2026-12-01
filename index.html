@@ -642,7 +642,10 @@
     display:inline-block;
     flex-shrink:0;
   }
-  .comm-status-pill[data-status="connected"] .comm-dot{background:#52c41a;box-shadow:0 0 6px #52c41a}
+  .comm-status-pill[data-status="connected"] .comm-dot,
+  .comm-status-pill[data-status="pattern"] .comm-dot,
+  .comm-status-pill[data-status="hybrid_pattern"] .comm-dot{background:#52c41a;box-shadow:0 0 6px #52c41a}
+  .comm-status-pill[data-status="hybrid_ai"] .comm-dot{background:#38bdf8;box-shadow:0 0 6px #38bdf8}
   .comm-status-pill[data-status="connecting"] .comm-dot{background:#ffd23f;animation:rec-blink .7s infinite alternate}
   .comm-status-pill[data-status="disconnected"] .comm-dot,
   .comm-status-pill[data-status="no_key"] .comm-dot{background:#fa8c16}
@@ -679,10 +682,10 @@
     100%{transform:translateX(0)}
   }
 
-  /* ポーズメニュー内 AI実況モード3択トグル */
+  /* ポーズメニュー内 実況モード4択トグル */
   .comm-mode-group{
     display:grid;
-    grid-template-columns:repeat(3,1fr);
+    grid-template-columns:repeat(2,1fr);
     gap:6px;
   }
   .comm-mode-btn{
@@ -745,6 +748,15 @@
   #booth-subtitle.on{display:block}
   #booth-subtitle[data-emotion="excited"]{border-color:#ff9c3a;color:#fff3d0}
   #booth-subtitle[data-emotion="surprised"]{border-color:#4fc3ff;color:#eef9ff}
+  #booth-subtitle[data-speaker="announcer"]::before{
+    content:"🎙️実況";display:inline-block;margin-right:6px;padding:1px 6px;border-radius:4px;
+    font-size:10px;font-weight:900;background:#e06014;color:#fff;vertical-align:1px;letter-spacing:.03em;
+  }
+  #booth-subtitle[data-speaker="commentator"]::before{
+    content:"👓解説";display:inline-block;margin-right:6px;padding:1px 6px;border-radius:4px;
+    font-size:10px;font-weight:900;background:#2b6cb0;color:#fff;vertical-align:1px;letter-spacing:.03em;
+  }
+  #booth-subtitle[data-speaker="commentator"]{border-color:#63b3ed;background:rgba(12,22,40,.92)}
   body.booth-on #commentary-lines{display:none}
 
   @media(max-width:640px){
@@ -859,11 +871,13 @@
       <option value="cyber">Cyber Itoshima (サイバーテクノ)</option>
     </select>
     <span class="audio-label">🎙️ 実況:</span>
-    <select id="title-comm-select" class="audio-select" aria-label="AI実況モード選択">
-      <option value="text">テキストのみ</option>
-      <option value="voice">テキスト＋音声</option>
+    <select id="title-comm-select" class="audio-select" aria-label="実況モード選択">
+      <option value="pattern">パターン実況（標準）</option>
+      <option value="ai">AI実況</option>
+      <option value="hybrid">ハイブリッド</option>
       <option value="off">オフ</option>
     </select>
+    <button id="title-comm-voice-btn" class="audio-icon-btn" type="button" title="実況音声読み上げ ON/OFF">💬</button>
     <button id="title-mute-btn" class="audio-icon-btn" type="button" title="ミュート切替 (M)">🔊</button>
   </div>
 
@@ -1015,13 +1029,18 @@
       </div>
 
       <div class="pause-section">
-        <span class="pause-label">🎙️ 糸島弁 AI実況モード</span>
-        <div id="pause-comm-modes" class="comm-mode-group" role="group" aria-label="AI実況モード">
-          <button type="button" class="comm-mode-btn" data-comm-mode="text">💬 テキストのみ</button>
-          <button type="button" class="comm-mode-btn" data-comm-mode="voice">🔊 テキスト＋音声</button>
+        <span class="pause-label">🎙️ 糸島弁 実況モード</span>
+        <div id="pause-comm-modes" class="comm-mode-group" role="group" aria-label="実況モード">
+          <button type="button" class="comm-mode-btn" data-comm-mode="pattern">⚡ パターン実況</button>
+          <button type="button" class="comm-mode-btn" data-comm-mode="ai">🤖 AI実況</button>
+          <button type="button" class="comm-mode-btn" data-comm-mode="hybrid">🔗 ハイブリッド</button>
           <button type="button" class="comm-mode-btn" data-comm-mode="off">🔇 オフ</button>
         </div>
-        <div id="pause-comm-status" class="comm-status-sub">状態: 待機中</div>
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-top:9px;padding-top:8px;border-top:1px solid rgba(255,255,255,0.12)">
+          <span style="font-size:12px;font-weight:800;color:#e2e8f0">🗣️ 実況の音声読み上げ</span>
+          <button id="pause-comm-voice-btn" class="pause-toggle-btn" type="button">💬 字幕のみ (OFF)</button>
+        </div>
+        <div id="pause-comm-status" class="comm-status-sub">状態: パターン実況 稼働中</div>
       </div>
 
       <div class="pause-actions">
@@ -1077,8 +1096,8 @@
     <button id="hud-btn-mute" type="button" class="hud-icon-btn" title="ミュート切替 (M)">🔊</button>
   </div>
 
-  <!-- AI実況モード切替ボタン（左上・順位バッジ直下） -->
-  <button id="hud-btn-commentary" type="button" class="hud-icon-btn" title="AI実況モード切替（テキストのみ / テキスト＋音声 / オフ）">🎙️ 実況: テキスト</button>
+  <!-- 実況モード切替ボタン（左上・順位バッジ直下） -->
+  <button id="hud-btn-commentary" type="button" class="hud-icon-btn" title="実況モード切替（パターン実況 / AI実況 / ハイブリッド / オフ）">🎙️ 実況: パターン</button>
 
   <!-- アイテムスロット -->
   <div id="item-slot-wrap">
@@ -1105,10 +1124,10 @@
   <!-- AI実況フィードオーバーレイ（糸島弁） -->
   <div id="commentary-feed-wrap" aria-live="polite">
     <div id="commentary-header">
-      <span>🎙️ 糸島AI実況</span>
-      <span id="commentary-status-pill" class="comm-status-pill" data-status="idle">
+      <span>🎙️ 糸島実況</span>
+      <span id="commentary-status-pill" class="comm-status-pill" data-status="pattern">
         <span class="comm-dot"></span>
-        <span id="commentary-status-text">待機中</span>
+        <span id="commentary-status-text">パターン実況 稼働中</span>
       </span>
     </div>
     <div id="commentary-lines"></div>

@@ -6,7 +6,7 @@ import * as X from './tex.js';
 import { buildWorld, collide } from './world.js';
 import { RaceManager, angDiff } from './race.js';
 import { AudioManager, BGM_TRACKS } from './audio.js';
-import { CommentaryManager, COMMENTARY_MODES } from './commentary.js';
+import { CommentaryManager, COMMENTARY_MODES, COMMENTARY_ENGINE_MODES } from './commentary.js';
 import { BoothWipe } from './booth.js';
 
 const $ = (id) => document.getElementById(id);
@@ -764,13 +764,18 @@ async function main() {
     }
   }
 
-  // ---------- AI実況 UI 同期・フィード描画 ----------
+  // ---------- 実況システム UI 同期・フィード描画 ----------
   function renderCommentaryFeed() {
     const linesEl = $('commentary-lines');
     if (!linesEl) return;
     linesEl.innerHTML = '';
 
-    if (commentary.getMode() === COMMENTARY_MODES.OFF) return;
+    if (
+      commentary.getMode() === COMMENTARY_MODES.OFF ||
+      commentary.getEngineMode() === COMMENTARY_ENGINE_MODES.OFF
+    ) {
+      return;
+    }
 
     const visible = commentary.getFeed().slice(-4);
     const total = visible.length;
@@ -785,36 +790,55 @@ async function main() {
 
   function syncCommentaryUI(statusInfo = null) {
     const info = statusInfo || commentary.getStatusInfo();
-    const mode = info.mode;
+    const engineMode = info.engineMode || commentary.getEngineMode();
+    const voiceOn = Boolean(info.voiceEnabled);
+    const isOff =
+      info.mode === COMMENTARY_MODES.OFF || engineMode === COMMENTARY_ENGINE_MODES.OFF;
 
     const hudBtn = $('hud-btn-commentary');
     if (hudBtn) {
+      const voiceMark = voiceOn && !isOff ? ' 🔊' : '';
       const hudLabels = {
-        [COMMENTARY_MODES.TEXT]: '🎙️ 実況: テキスト',
-        [COMMENTARY_MODES.VOICE]: '🎙️ 実況: 音声',
-        [COMMENTARY_MODES.OFF]: '🎙️ 実況: オフ',
+        [COMMENTARY_ENGINE_MODES.PATTERN]: `🎙️ 実況: パターン${voiceMark}`,
+        [COMMENTARY_ENGINE_MODES.AI]: `🎙️ 実況: AI${voiceMark}`,
+        [COMMENTARY_ENGINE_MODES.HYBRID]: `🎙️ 実況: ハイブリッド${voiceMark}`,
+        [COMMENTARY_ENGINE_MODES.OFF]: '🎙️ 実況: オフ',
       };
-      hudBtn.textContent = hudLabels[mode] || '🎙️ 実況: テキスト';
-      hudBtn.classList.toggle('comm-off', mode === COMMENTARY_MODES.OFF);
-      hudBtn.classList.toggle('comm-voice', mode === COMMENTARY_MODES.VOICE);
+      hudBtn.textContent = hudLabels[engineMode] || `🎙️ 実況: パターン${voiceMark}`;
+      hudBtn.classList.toggle('comm-off', isOff);
+      hudBtn.classList.toggle('comm-voice', voiceOn && !isOff);
     }
 
     const titleSel = $('title-comm-select');
-    if (titleSel && titleSel.value !== mode) {
-      titleSel.value = mode;
+    if (titleSel && titleSel.value !== engineMode) {
+      titleSel.value = engineMode;
+    }
+
+    const titleVoiceBtn = $('title-comm-voice-btn');
+    if (titleVoiceBtn) {
+      titleVoiceBtn.textContent = voiceOn ? '🗣️' : '💬';
+      titleVoiceBtn.title = voiceOn
+        ? '実況読み上げ: ON（クリックで字幕のみ）'
+        : '実況読み上げ: OFF（クリックで音声読み上げON）';
     }
 
     const pauseBtns = document.querySelectorAll('#pause-comm-modes .comm-mode-btn');
     pauseBtns.forEach((btn) => {
-      btn.classList.toggle('active', btn.dataset.commMode === mode);
+      btn.classList.toggle('active', btn.dataset.commMode === engineMode);
     });
+
+    const pauseVoiceBtn = $('pause-comm-voice-btn');
+    if (pauseVoiceBtn) {
+      pauseVoiceBtn.textContent = voiceOn ? '🗣️ 読み上げ ON' : '💬 字幕のみ (OFF)';
+      pauseVoiceBtn.classList.toggle('muted', !voiceOn);
+    }
 
     const feedWrap = $('commentary-feed-wrap');
     if (feedWrap) {
-      feedWrap.classList.toggle('comm-hidden', mode === COMMENTARY_MODES.OFF);
+      feedWrap.classList.toggle('comm-hidden', isOff);
     }
     // ワイプ: オフ以外ではレース中常時表示（オフ時は描画も停止）
-    const boothOn = mode !== COMMENTARY_MODES.OFF;
+    const boothOn = !isOff;
     if (booth.enabled !== boothOn) booth.setEnabled(boothOn);
     document.body.classList.toggle('booth-on', boothOn && booth.ok);
 
@@ -856,14 +880,24 @@ async function main() {
   syncCommentaryUI();
   renderCommentaryFeed();
 
-  // AI実況 モード切替イベントリスナー（タイトル・HUD・ポーズ設定）
+  // 実況モード切替イベントリスナー（タイトル・HUD・ポーズ設定＋音声読み上げON/OFF）
   const titleCommSel = $('title-comm-select');
   if (titleCommSel) {
     titleCommSel.addEventListener('pointerdown', (e) => e.stopPropagation());
     titleCommSel.addEventListener('change', (e) => {
-      commentary.setMode(e.target.value, { fromUserGesture: true });
+      commentary.setEngineMode(e.target.value, { fromUserGesture: true });
       syncCommentaryUI();
       renderCommentaryFeed();
+    });
+  }
+
+  const titleCommVoiceBtn = $('title-comm-voice-btn');
+  if (titleCommVoiceBtn) {
+    titleCommVoiceBtn.addEventListener('pointerdown', (e) => e.stopPropagation());
+    titleCommVoiceBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      commentary.toggleVoice({ fromUserGesture: true });
+      syncCommentaryUI();
     });
   }
 
@@ -872,7 +906,7 @@ async function main() {
     hudBtnCommentary.addEventListener('pointerdown', (e) => e.stopPropagation());
     hudBtnCommentary.addEventListener('click', (e) => {
       e.stopPropagation();
-      commentary.cycleMode({ fromUserGesture: true });
+      commentary.cycleEngineMode({ fromUserGesture: true });
       syncCommentaryUI();
       renderCommentaryFeed();
     });
@@ -882,11 +916,21 @@ async function main() {
     btn.addEventListener('pointerdown', (e) => e.stopPropagation());
     btn.addEventListener('click', (e) => {
       e.stopPropagation();
-      commentary.setMode(btn.dataset.commMode, { fromUserGesture: true });
+      commentary.setEngineMode(btn.dataset.commMode, { fromUserGesture: true });
       syncCommentaryUI();
       renderCommentaryFeed();
     });
   });
+
+  const pauseCommVoiceBtn = $('pause-comm-voice-btn');
+  if (pauseCommVoiceBtn) {
+    pauseCommVoiceBtn.addEventListener('pointerdown', (e) => e.stopPropagation());
+    pauseCommVoiceBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      commentary.toggleVoice({ fromUserGesture: true });
+      syncCommentaryUI();
+    });
+  }
 
   // BGM・サウンド関連イベントリスナー
   const titleBgmSel = $('title-bgm-select');
