@@ -41,7 +41,6 @@ export const STORAGE_KEY_COMMENTARY_VOICE = 'itoshima_commentary_voice';
 export const DEFAULT_GEMINI_MODEL = GEMINI_MODEL || 'gemini-3.5-flash';
 export const DEFAULT_MODEL_CHAIN = [
   'gemini-3.5-flash',
-  'gemini-2.5-flash-lite',
   'gemini-3.5-flash-lite',
   'gemini-3.1-flash-lite',
 ];
@@ -218,9 +217,9 @@ export async function callGeminiJson({
       temperature,
       maxOutputTokens: 180,
     };
-    if (!/^gemini-2\.0\b/i.test(attemptModel)) {
-      generationConfig.thinkingConfig = { thinkingBudget: 0 };
-    }
+    generationConfig.thinkingConfig = /^gemini-3/.test(attemptModel)
+      ? { thinkingLevel: 'minimal' }
+      : { thinkingBudget: 0 };
     if (responseSchema) {
       generationConfig.responseSchema = responseSchema;
     }
